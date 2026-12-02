@@ -198,7 +198,23 @@ describe('the اال step (article + reversed لا)', function () {
         'االلتزام' => ['يستمر االلتزام', 'يستمر الالتزام'],
         'االستقالة' => ['تقديم االستقالة', 'تقديم الاستقالة'],
         'with a clitic prefix' => ['واالتفاق', 'والاتفاق'],
+        'االتفاق (word)' => ['إال االتفاق', 'إلا الاتفاق'],
+        'واالتفاق' => ['إال واالتفاق', 'إلا والاتفاق'],
+        'باالتفاق' => ['إال باالتفاق', 'إلا بالاتفاق'],
     ]);
+
+    it('does not change اال inside a word (عطاالله), on a correct or a broken page', function (string $text) {
+        expect($this->bare->normalize($text))->toBe($text)
+            ->and($this->normalizer->normalize($text))->toBe($text);
+    })->with([
+        'correct page' => 'حضر عطاالله الاجتماع',
+        'alone' => 'عطاالله',
+    ]);
+
+    it('does not change عطاالله on a broken page', function () {
+        expect($this->bare->normalize('إال عطاالله'))->toBe('إلا عطاالله')
+            ->and($this->normalizer->normalize('إال عطاالله'))->toBe('إلا عطاالله');
+    });
 
     it('does not change a page without broken ligatures', function () {
         $text = 'تم الاتفاق على الالتزام بنظام الاستقالة وألف ريال لأنظمة المملكة';

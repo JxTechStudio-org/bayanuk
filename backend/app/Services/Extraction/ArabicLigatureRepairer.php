@@ -31,7 +31,8 @@ class ArabicLigatureRepairer
      * @var list<string>
      */
     private const BROKEN_MARKERS = [
-        '/ا[أإآا]ل/u',                     // األول, اإلشعار, اآلخر, االلتزام (the article followed by a reversed لأ/لإ/لآ/لا)
+        '/ا[أإآ]ل/u',                      // األول, اإلشعار, اآلخر (the article followed by a reversed لأ/لإ/لآ)
+        '/(?<!\p{L})[وبفكل]?اال/u',          // االلتزام, واالتفاق (the article followed by a reversed لا); word start only: عطاالله is correct
         '/(?<!\p{L})(?:إال|خالل)(?!\p{L})/u', // إلا and خلال extracted reversed (not "ال" alone: see the class docblock)
         '/هللا(?!\p{L})/u',                 // الله reversed
     ];

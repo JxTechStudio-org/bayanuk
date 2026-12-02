@@ -93,6 +93,8 @@ it('detects pages with broken lam-alif ligatures from markers correct Arabic nev
     'article + hamza below (اإلشعار)' => ['تاريخ اإلشعار', true],
     'article + madda (اآلخر)' => ['الطرف اآلخر', true],
     'double alif (االلتزام)' => ['هذا االلتزام', true],
+    'double alif after a clitic (واالتفاق)' => ['تم واالتفاق', true],
+    'double alif inside a name (عطاالله) is not a marker' => ['حضر عطاالله', false],
     'إال' => ['لا يجوز إال بموافقة', true],
     'خالل' => ['خالل ثلاثين يوما', true],
     'ال alone is not enough' => ['تلتزم ال شركة بدفع الأجر', false],

@@ -166,10 +166,10 @@ class TextNormalizer
         $text = str_replace('اآل', 'الآ', $text);
 
         // 3b. Definite article followed by a reversed لا: اال -> الا (e.g. االتفاق -> الاتفاق, االلتزام -> الالتزام).
-        //     Correct Arabic never contains "اال" (it is one of the broken-page markers), but this only runs on
-        //     broken pages, so a page is never changed on this guess alone.
+        //     Only at the start of a word or after one clitic letter (واالتفاق, باالتفاق): inside a word "اال" can
+        //     be correct (عطاالله). Only runs on broken pages, so a page is never changed on this guess alone.
         if ($pageIsBroken) {
-            $text = str_replace('اال', 'الا', $text);
+            $text = preg_replace('/(?<!\p{L})([وبفكل]?)اال/u', '$1الا', $text) ?? $text;
         }
 
         // 4. Every other alif+lam / whole-word inversion (إال, خالل, العالوة, الئحة, لاير...) is repaired by
