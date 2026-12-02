@@ -117,6 +117,8 @@ To stop all Docker services:
 ```
    *(Populates `storage/app/dictionary/arabic_wordlist.tsv` with 200,000 Arabic frequency words. See `resources/NOTICE-arabic-wordlist.md` for source and licensing).*
 
+   The list is optional. Ligature repair only runs on pages that show reversed lam-alif ligatures (`األول`, `اإلشعار`, `اآلخر`, `االلتزام`, `إال`, `خالل` or `هللا`). `ال`, `وال` and `فال` alone do not count, because they also appear in correct text (`تلتزم ال شركة`), and they are only turned into `لا`, `ولا` and `فلا` on a page with one of those markers. On those pages a short built-in list fixes the common words (`إلا`, `خلال`, `ولا`, `العلاوة`...) with or without the word list, and the word list repairs the rest. On other pages, a word that is in the list is never changed.
+
 **Note:** The local environment includes an Nginx container via --profile local which automatically proxies HTTP requests to the PHP-FPM API container.
 
 ## Code Quality & Testing

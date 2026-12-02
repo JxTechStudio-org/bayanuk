@@ -8,15 +8,55 @@ namespace App\Services\Extraction;
  * In affected PDFs every "لا" is extracted as "ال" (and "لأ" as "أل", "لإ" as "إل", "لآ" as "آل"),
  * e.g. العلاوة -> العالوة, لائحة -> الئحة, ثلاث -> ثالث, ريال -> لاير (whole word reversed).
  *
- * Instead of listing known broken words, every word gets candidates (each alif+lam pair swapped,
- * plus the whole word reversed) and a candidate is accepted only when the word list says it is a
- * clearly more frequent word than what was extracted. Words that are already valid (الكتاب, السلام)
- * have no better candidate and are left alone.
+ * Every word gets candidates (each alif+lam pair swapped, plus the whole word reversed) and the word
+ * list decides. Many broken forms are also real words (العب/لاعب, الطالب/الطلاب, وال/ولا), so how
+ * far the repair goes depends on the page:
+ * - A page with markers that correct Arabic never contains (األ, اإل, اآل, اال, إال, خالل, هللا) is broken:
+ *   a candidate wins when it is clearly more frequent than the extracted word.
+ * - "ال", "وال" and "فال" alone are not markers: they also appear in correct text ("تلتزم ال شركة",
+ *   "وال المنطقة"), and turning them into لا/ولا/فلا adds a negation. They are only repaired on a broken page.
+ * - On any other page a word that is itself in the word list is never changed; only words the list
+ *   does not know (العالوة, الئحة) are repaired.
+ * Whole-word reversal is only tried for words containing "لا" (لاير -> ريال, هللا -> الله), so real
+ * words whose reversal is another word (مهل/لهم, لوح/حول, موقت/تقوم) are never reversed.
+ *
+ * On broken pages a small hand-written list of common broken words (ArabicFallbackWords) is applied first,
+ * so they are repaired even when no word list is installed (production today).
  */
 class ArabicLigatureRepairer
 {
+    /**
+     * Patterns that only appear in text whose lam-alif ligatures were extracted in reversed order.
+     *
+     * @var list<string>
+     */
+    private const BROKEN_MARKERS = [
+        '/ا[أإآ]ل/u',                      // األول, اإلشعار, اآلخر (the article followed by a reversed لأ/لإ/لآ)
+        '/(?<!\p{L})[وبفكل]?اال/u',          // االلتزام, واالتفاق (the article followed by a reversed لا); word start only: عطاالله is correct
+        '/(?<!\p{L})(?:إال|خالل)(?!\p{L})/u', // إلا and خلال extracted reversed (not "ال" alone: see the class docblock)
+        '/هللا(?!\p{L})/u',                 // الله reversed
+    ];
+
+    /** One Arabic word: a run of Arabic letters (\p{Arabic} alone also matches punctuation such as "،"). */
+    private const ARABIC_WORD = '/(?:(?=\p{L})\p{Arabic})+/u';
+
+    /**
+     * Broken forms of لا/ولا/فلا that are also correct text ("تلتزم ال شركة"). Repairing them adds a negation,
+     * so they are never changed on a page without a strong marker, whatever the word list says.
+     *
+     * @var list<string>
+     */
+    private const NEGATION_LOOKALIKES = ['ال', 'وال', 'فال'];
+
     /** A swapped candidate must be at least this many times more frequent than the extracted word. */
     private const SWAP_RATIO = 5;
+
+    /**
+     * A word that is itself in the list (العب, لطالب, خالف) is often a real word whose swap is another real
+     * word, so it needs a much stronger signal, and only from a candidate that is itself in the list.
+     * Broken forms that are also in the list are usually far rarer than their repair (عالقة, ألي: 20x+).
+     */
+    private const KNOWN_WORD_SWAP_RATIO = 20;
 
     /** Whole-word reversal is riskier, so it needs a much stronger signal. */
     private const REVERSE_RATIO = 100;
@@ -32,33 +72,67 @@ class ArabicLigatureRepairer
     public function __construct(
         private readonly ArabicWordList $words = new ArabicWordList,
         private readonly ?int $minFrequency = null,
+        private readonly ArabicFallbackWords $fallbackWords = new ArabicFallbackWords,
     ) {}
 
-    public function repair(string $text): string
+    /**
+     * Whether the text shows lam-alif ligatures extracted in reversed order. Check the text as extracted,
+     * before any other repair removes the markers.
+     */
+    public function hasBrokenLigatures(string $text): bool
     {
+        foreach (self::BROKEN_MARKERS as $marker) {
+            if (preg_match($marker, $text) === 1) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @param  bool|null  $pageIsBroken  result of hasBrokenLigatures() on the text as extracted; detected from $text when null
+     */
+    public function repair(string $text, ?bool $pageIsBroken = null): string
+    {
+        $pageIsBroken ??= $this->hasBrokenLigatures($text);
+
+        // The built-in list is applied first on broken pages, so common words (ال, وال, إال) are always
+        // repaired, with or without an installed word list.
+        if ($pageIsBroken) {
+            $text = $this->replaceWords($text, $this->fallbackWords->repairWord(...));
+        }
+
         if (! $this->words->isAvailable()) {
             $this->warnOnce();
 
             return $text;
         }
 
-        return preg_replace_callback(
-            '/(?:(?=\p{L})\p{Arabic})+/u',
-            fn (array $match): string => $this->repairWord($match[0]),
-            $text
-        ) ?? $text;
+        return $this->replaceWords($text, fn (string $word): string => $this->repairWord($word, $pageIsBroken));
     }
 
-    public function repairWord(string $word): string
+    public function repairWord(string $word, bool $pageIsBroken = true): string
     {
         $minFrequency = $this->minFrequency();
         $current = $this->words->frequency($word);
+
+        // On a page without broken ligatures, a word the list knows is correct as it is (العب, الطالب, وال),
+        // and ال/وال/فال are never turned into a negation.
+        if (! $pageIsBroken && ($current >= $minFrequency || in_array($word, self::NEGATION_LOOKALIKES, true))) {
+            return $word;
+        }
+
+        // On a broken page, a word the list itself knows only gives way to a candidate the list itself knows
+        // (والفضل must not lose to ولافضل, which only scores through "ول" + "افضل").
+        $known = $current >= $minFrequency && $this->words->contains($word);
+        $ratio = $known ? self::KNOWN_WORD_SWAP_RATIO : self::SWAP_RATIO;
 
         $best = null;
         $bestFrequency = 0;
 
         foreach ($this->swapCandidates($word) as $candidate) {
-            $frequency = $this->words->frequency($candidate);
+            $frequency = $known && ! $this->words->contains($candidate) ? 0 : $this->words->frequency($candidate);
 
             if ($frequency > $bestFrequency) {
                 $best = $candidate;
@@ -66,11 +140,13 @@ class ArabicLigatureRepairer
             }
         }
 
-        if ($best !== null && $bestFrequency >= $minFrequency && $bestFrequency >= $current * self::SWAP_RATIO) {
+        if ($best !== null && $bestFrequency >= $minFrequency && $bestFrequency >= $current * $ratio) {
             return $best;
         }
 
-        if (mb_strlen($word) >= 3) {
+        // Only words drawn with the lam-alif ligature come out reversed (لاير, هللا), so a word without "لا"
+        // is never reversed: that keeps مهل, لوح and موقت from turning into لهم, حول and تقوم.
+        if (mb_strlen($word) >= 3 && str_contains($word, 'لا')) {
             $reversed = implode('', array_reverse(mb_str_split($word)));
             $frequency = $this->words->frequency($reversed);
 
@@ -133,6 +209,20 @@ class ArabicLigatureRepairer
         }
 
         return $candidates;
+    }
+
+    /**
+     * Replace every Arabic word in the text with the result of $repair.
+     *
+     * @param  callable(string): string  $repair
+     */
+    private function replaceWords(string $text, callable $repair): string
+    {
+        return preg_replace_callback(
+            self::ARABIC_WORD,
+            static fn (array $match): string => $repair($match[0]),
+            $text
+        ) ?? $text;
     }
 
     private function warnOnce(): void

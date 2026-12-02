@@ -74,6 +74,24 @@ class TextNormalizer
     {
         $marks = '[\x{200B}-\x{200F}\x{202A}-\x{202E}\x{2066}-\x{2069}\x{FEFF}]';
 
+        // Inside an LTR embedding (LRE ... PDF) holding a number, email or IBAN, PDF software stores the
+        // punctuation shown after the run at its start, and the punctuation shown before it at its end:
+        // "[LRE] ،SA03 ... 7519 :[PDF]" -> "[LRE]: SA03 ... 7519، [PDF]". A run holding only punctuation is kept.
+        $text = preg_replace_callback(
+            '/\x{202A}([^\x{202A}-\x{202E}\x{2066}-\x{2069}\n]*)\x{202C}/u',
+            static function (array $run): string {
+                if (preg_match('/^\s*([،؛:\.])\s*([\p{Nd}\p{Latin}].*?)(?:\s+([،؛:\.]))?\s*$/u', $run[1], $parts) !== 1) {
+                    return $run[0];
+                }
+
+                // The optional trailing group is last, so preg_match leaves it out when it did not match.
+                $before = isset($parts[3]) ? $parts[3].' ' : '';
+
+                return "\u{202A}".$before.$parts[2].$parts[1]." \u{202C}";
+            },
+            $text
+        ) ?? $text;
+
         $text = preg_replace('/(?<=[\s]|^)'.$marks.'*([،؛:\.])\s*([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})/u', '$2$1', $text) ?? $text;
 
         return preg_replace('/(?<=[\s]|^)'.$marks.'*([،؛:\.])\s*(SA\s*\d{2}(?:[ ]?[0-9A-Z]{4}){5})/ui', '$2$1', $text) ?? $text;
@@ -81,10 +99,21 @@ class TextNormalizer
 
     /**
      * Standard Arabic typography: commas, semicolons, colons, and periods attach to the preceding
-     * word or parenthesis, followed by a single space (e.g. "الوطنية ،1023456789" -> "الوطنية، 1023456789").
+     * word or parenthesis, followed by a single space (e.g. "الثاني) ،رقم" -> "الثاني)، رقم").
      */
     public function normalizePunctuation(string $text): string
     {
+        // A number or date is an LTR run inside RTL text, and PDF software stores the comma that follows it
+        // at the start of that run, so it is extracted glued to the front of the number with a space before it
+        // ("الوطنية ،1023456789 جوال"). Move it back after the number, where it is in the document
+        // ("الوطنية 1023456789، جوال"). A comma already attached to the word before ("المادة 53، 54") has no
+        // space before it and is not touched.
+        $text = preg_replace(
+            '/(?<=\s|^)([،؛])(\p{Nd}+(?:[\/\-.:,٫٬]\p{Nd}+)*)/um',
+            '$2$1',
+            $text
+        ) ?? $text;
+
         return preg_replace('/([\p{L}\)])\s+([،؛:\.])\s*(?=[\p{Nd}\p{Latin}\p{L}])/u', '$1$2 ', $text) ?? $text;
     }
 
@@ -122,6 +151,11 @@ class TextNormalizer
      */
     public function normalizeArabicLigatures(string $text): string
     {
+        $repairer = $this->repairer ??= new ArabicLigatureRepairer;
+
+        // Steps 1-3b remove the markers that show the page has reversed ligatures, so check first.
+        $pageIsBroken = $repairer->hasBrokenLigatures($text);
+
         // 1. Definite article followed by Alif with Hamza on top: األ -> الأ (e.g. األول -> الأول, األجر -> الأجر)
         $text = str_replace('األ', 'الأ', $text);
 
@@ -131,9 +165,17 @@ class TextNormalizer
         // 3. Definite article followed by Madda: اآل -> الآ (e.g. اآلخر -> الآخر, اآليبان -> الآيبان)
         $text = str_replace('اآل', 'الآ', $text);
 
+        // 3b. Definite article followed by a reversed لا: اال -> الا (e.g. االتفاق -> الاتفاق, االلتزام -> الالتزام).
+        //     Only at the start of a word or after one clitic letter (واالتفاق, باالتفاق): inside a word "اال" can
+        //     be correct (عطاالله). Only runs on broken pages, so a page is never changed on this guess alone.
+        if ($pageIsBroken) {
+            $text = preg_replace('/(?<!\p{L})([وبفكل]?)اال/u', '$1الا', $text) ?? $text;
+        }
+
         // 4. Every other alif+lam / whole-word inversion (إال, خالل, العالوة, الئحة, لاير...) is repaired by
-        //    trying candidates and keeping the one the Arabic word list says is clearly the real word.
-        $text = ($this->repairer ??= new ArabicLigatureRepairer)->repair($text);
+        //    trying candidates and keeping the one the Arabic word list says is clearly the real word
+        //    (or, without a word list, from a short built-in list on pages with broken ligatures).
+        $text = $repairer->repair($text, $pageIsBroken);
 
         // 5. Fixed whole-word inversions that need no dictionary signal
         return preg_replace(
