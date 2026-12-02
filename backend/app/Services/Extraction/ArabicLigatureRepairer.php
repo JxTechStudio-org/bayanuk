@@ -20,7 +20,7 @@ namespace App\Services\Extraction;
  * Whole-word reversal is only tried for words containing "لا" (لاير -> ريال, هللا -> الله), so real
  * words whose reversal is another word (مهل/لهم, لوح/حول, موقت/تقوم) are never reversed.
  *
- * On broken pages a small hand-written list of common broken words (FALLBACK_WORDS) is applied first,
+ * On broken pages a small hand-written list of common broken words (ArabicFallbackWords) is applied first,
  * so they are repaired even when no word list is installed (production today).
  */
 class ArabicLigatureRepairer
@@ -36,53 +36,8 @@ class ArabicLigatureRepairer
         '/هللا(?!\p{L})/u',                 // الله reversed
     ];
 
-    /**
-     * Common broken words and their repair, applied on broken pages before the word list. Hand-written (not taken
-     * from any third-party list) and limited to forms that are not real words, except those a broken page
-     * makes unambiguous (ال, وال, فال). Applied to whole words, also after a clitic prefix (والعالوة).
-     *
-     * @var array<string, string>
-     */
-    private const FALLBACK_WORDS = [
-        'ال' => 'لا',
-        'وال' => 'ولا',
-        'فال' => 'فلا',
-        'إال' => 'إلا',
-        'خالل' => 'خلال',
-        'ثالثين' => 'ثلاثين',
-        'ألي' => 'لأي',
-        'ألن' => 'لأن',
-        'ألنه' => 'لأنه',
-        'لاير' => 'ريال',
-        'عالوة' => 'علاوة',
-        'الئحة' => 'لائحة',
-        'صالحية' => 'صلاحية',
-        'صالحيات' => 'صلاحيات',
-        'السالمة' => 'السلامة',
-        'الخالف' => 'الخلاف',
-        'إعالن' => 'إعلان',
-        'الإعالن' => 'الإعلان',
-        'مالحظة' => 'ملاحظة',
-        'مالحظات' => 'ملاحظات',
-        'عالقة' => 'علاقة',
-        'العالج' => 'العلاج',
-        'استالم' => 'استلام',
-        'االستالم' => 'الاستلام',
-        'االستقالة' => 'الاستقالة',
-        'إخالء' => 'إخلاء',
-        'إخالل' => 'إخلال',
-        'الإخالل' => 'الإخلال',
-        'االلتزام' => 'الالتزام',
-        'االلتزامات' => 'الالتزامات',
-        'الختبار' => 'لاختبار',
-    ];
-
-    /**
-     * Clitics tried in front of a FALLBACK_WORDS entry, longest first ("والعالوة" = "وال" + "عالوة").
-     *
-     * @var list<string>
-     */
-    private const FALLBACK_PREFIXES = ['وبال', 'وال', 'فال', 'بال', 'لل', 'ال', 'وب', 'ول', 'فب', 'و', 'ف', 'ب', 'ل'];
+    /** One Arabic word: a run of Arabic letters (\p{Arabic} alone also matches punctuation such as "،"). */
+    private const ARABIC_WORD = '/(?:(?=\p{L})\p{Arabic})+/u';
 
     /**
      * Broken forms of لا/ولا/فلا that are also correct text ("تلتزم ال شركة"). Repairing them adds a negation,
@@ -116,6 +71,7 @@ class ArabicLigatureRepairer
     public function __construct(
         private readonly ArabicWordList $words = new ArabicWordList,
         private readonly ?int $minFrequency = null,
+        private readonly ArabicFallbackWords $fallbackWords = new ArabicFallbackWords,
     ) {}
 
     /**
@@ -143,7 +99,7 @@ class ArabicLigatureRepairer
         // The built-in list is applied first on broken pages, so common words (ال, وال, إال) are always
         // repaired, with or without an installed word list.
         if ($pageIsBroken) {
-            $text = $this->repairWithFallbackWords($text);
+            $text = $this->replaceWords($text, $this->fallbackWords->repairWord(...));
         }
 
         if (! $this->words->isAvailable()) {
@@ -152,11 +108,7 @@ class ArabicLigatureRepairer
             return $text;
         }
 
-        return preg_replace_callback(
-            '/(?:(?=\p{L})\p{Arabic})+/u',
-            fn (array $match): string => $this->repairWord($match[0], $pageIsBroken),
-            $text
-        ) ?? $text;
+        return $this->replaceWords($text, fn (string $word): string => $this->repairWord($word, $pageIsBroken));
     }
 
     public function repairWord(string $word, bool $pageIsBroken = true): string
@@ -258,31 +210,16 @@ class ArabicLigatureRepairer
         return $candidates;
     }
 
-    private function repairWithFallbackWords(string $text): string
+    /**
+     * Replace every Arabic word in the text with the result of $repair.
+     *
+     * @param  callable(string): string  $repair
+     */
+    private function replaceWords(string $text, callable $repair): string
     {
         return preg_replace_callback(
-            '/(?:(?=\p{L})\p{Arabic})+/u',
-            static function (array $match): string {
-                $word = $match[0];
-
-                if (isset(self::FALLBACK_WORDS[$word])) {
-                    return self::FALLBACK_WORDS[$word];
-                }
-
-                foreach (self::FALLBACK_PREFIXES as $prefix) {
-                    if (! str_starts_with($word, $prefix)) {
-                        continue;
-                    }
-
-                    $rest = substr($word, strlen($prefix));
-
-                    if (mb_strlen($rest) >= 3 && isset(self::FALLBACK_WORDS[$rest])) {
-                        return $prefix.self::FALLBACK_WORDS[$rest];
-                    }
-                }
-
-                return $word;
-            },
+            self::ARABIC_WORD,
+            static fn (array $match): string => $repair($match[0]),
             $text
         ) ?? $text;
     }
