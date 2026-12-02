@@ -153,7 +153,7 @@ class TextNormalizer
     {
         $repairer = $this->repairer ??= new ArabicLigatureRepairer;
 
-        // Steps 1-3 remove the markers that show the page has reversed ligatures, so check first.
+        // Steps 1-3b remove the markers that show the page has reversed ligatures, so check first.
         $pageIsBroken = $repairer->hasBrokenLigatures($text);
 
         // 1. Definite article followed by Alif with Hamza on top: األ -> الأ (e.g. األول -> الأول, األجر -> الأجر)
@@ -164,6 +164,13 @@ class TextNormalizer
 
         // 3. Definite article followed by Madda: اآل -> الآ (e.g. اآلخر -> الآخر, اآليبان -> الآيبان)
         $text = str_replace('اآل', 'الآ', $text);
+
+        // 3b. Definite article followed by a reversed لا: اال -> الا (e.g. االتفاق -> الاتفاق, االلتزام -> الالتزام).
+        //     Correct Arabic never contains "اال" (it is one of the broken-page markers), but this only runs on
+        //     broken pages, so a page is never changed on this guess alone.
+        if ($pageIsBroken) {
+            $text = str_replace('اال', 'الا', $text);
+        }
 
         // 4. Every other alif+lam / whole-word inversion (إال, خالل, العالوة, الئحة, لاير...) is repaired by
         //    trying candidates and keeping the one the Arabic word list says is clearly the real word

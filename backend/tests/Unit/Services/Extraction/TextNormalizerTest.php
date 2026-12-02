@@ -184,3 +184,26 @@ it('normalizes negation verbs, prepositional prefixes, and double alif without c
 
     expect($this->normalizer->normalize($input))->toBe($expected);
 });
+
+describe('the اال step (article + reversed لا)', function () {
+    beforeEach(function () {
+        // Without a word list, so only the اال step can repair these words.
+        $this->bare = new TextNormalizer(new ArabicLigatureRepairer(new ArabicWordList(__DIR__.'/does-not-exist.tsv')));
+    });
+
+    it('turns اال into الا on a page with broken ligatures', function (string $broken, string $expected) {
+        expect($this->bare->normalize($broken))->toBe($expected);
+    })->with([
+        'االتفاق' => ['تم االتفاق بين الطرفين', 'تم الاتفاق بين الطرفين'],
+        'االلتزام' => ['يستمر االلتزام', 'يستمر الالتزام'],
+        'االستقالة' => ['تقديم االستقالة', 'تقديم الاستقالة'],
+        'with a clitic prefix' => ['واالتفاق', 'والاتفاق'],
+    ]);
+
+    it('does not change a page without broken ligatures', function () {
+        $text = 'تم الاتفاق على الالتزام بنظام الاستقالة وألف ريال لأنظمة المملكة';
+
+        expect($this->bare->normalize($text))->toBe($text)
+            ->and($this->normalizer->normalize($text))->toBe($text);
+    });
+});

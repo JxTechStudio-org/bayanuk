@@ -216,6 +216,40 @@ describe('Definition of Done (DoD) - Real Contract Fixtures', function () {
             ->and($text)->toContain('ريال شهريا، وبدل');
     });
 
+    it('satisfies DoD for sample_contract_arabic.pdf without an installed word list, as in production', function () {
+        config(['bayanuk.extraction.wordlist_path' => base_path('tests/Fixtures/does-not-exist.tsv')]);
+
+        $pdfBinary = (string) file_get_contents(base_path('tests/Fixtures/sample_contract_arabic.pdf'));
+        $storageKey = 'documents/real-arabic-contract-no-wordlist.pdf';
+        Storage::disk('s3')->put($storageKey, $pdfBinary);
+
+        $document = Document::create([
+            'guest_token_hash' => str_repeat('f', 64),
+            'original_filename' => 'عقد_عمل_عربي.pdf',
+            'mime_type' => 'application/pdf',
+            'file_size' => strlen($pdfBinary),
+            'sha256' => hash('sha256', $pdfBinary),
+            'storage_key' => $storageKey,
+            'page_count' => 2,
+            'status' => DocumentStatus::SCANNING,
+            'status_detail' => null,
+            'expires_at' => now()->addHours(24),
+        ]);
+
+        (new ExtractText($document))->handle();
+
+        $text = DocumentPage::query()
+            ->where('document_id', $document->id)
+            ->orderBy('page_number')
+            ->pluck('text')
+            ->implode("\n");
+
+        expect($text)->toContain('تم الاتفاق')
+            ->and($text)->toContain('لأنظمة المملكة')
+            ->and($text)->not->toContain('االتفاق')
+            ->and($text)->not->toContain('ألنظمة');
+    });
+
     it('satisfies DoD for a real scanned PDF by falling back to local Tesseract OCR', function () {
         $fixturePath = base_path('tests/Fixtures/sample_contract_scanned.pdf');
         expect(file_exists($fixturePath))->toBeTrue();

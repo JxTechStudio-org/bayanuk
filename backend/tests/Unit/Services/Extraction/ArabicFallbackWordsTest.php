@@ -14,6 +14,7 @@ it('repairs a common broken word', function (string $broken, string $expected) {
     'وال' => ['وال', 'ولا'],
     'لاير (whole word reversed)' => ['لاير', 'ريال'],
     'الئحة' => ['الئحة', 'لائحة'],
+    'ألنظمة' => ['ألنظمة', 'لأنظمة'],
 ]);
 
 it('repairs a common broken word after a clitic prefix', function (string $broken, string $expected) {
@@ -37,4 +38,5 @@ it('leaves words that are not in the list unchanged', function (string $word) {
     'correct word' => 'العلاوة',
     'لا' => 'لا',
     'unknown word' => 'الصنعاني',
+    'ألف (a correct word starting with أل)' => 'ألف',
 ]);
