@@ -51,6 +51,14 @@ class ArabicWordList
     }
 
     /**
+     * Whether the word itself is in the list (no clitic stripping).
+     */
+    public function contains(string $word): bool
+    {
+        return isset($this->words()[$word]);
+    }
+
+    /**
      * Frequency of a word, falling back to the word minus one clitic prefix (with a penalty).
      */
     public function frequency(string $word): int

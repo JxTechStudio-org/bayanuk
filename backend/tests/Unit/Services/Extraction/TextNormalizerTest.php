@@ -100,12 +100,61 @@ it('normalizes floating Arabic punctuation and attaches it to the preceding word
     $normalized = $this->normalizer->normalize($input);
 
     expect($normalized)->toContain('الطرف الثاني)، رقم')
-        ->and($normalized)->toContain('الوطنية، 1023456789')
-        ->and($normalized)->toContain('جوال، 0551234567')
-        ->and($normalized)->toContain('وتاريخ، 2026/12/01')
+        ->and($normalized)->toContain('الوطنية 1023456789، جوال')
+        ->and($normalized)->toContain('جوال 0551234567، وتاريخ')
+        ->and($normalized)->toContain('وتاريخ 2026/12/01')
         ->and($normalized)->toContain("sara.m@example.com.\n")
         ->and($normalized)->toContain('SA03 8000 0000 6080 1016 7519.');
 });
+
+it('puts a comma transposed to the start of a number or date back after it', function (string $input, string $expected) {
+    expect($this->normalizer->normalize($input))->toBe($expected);
+})->with([
+    'national id' => ['رقم الهوية الوطنية ،١٠٢٣٤٥٦٧٨٩ جوال', 'رقم الهوية الوطنية 1023456789، جوال'],
+    'date' => ['تبدأ من تاريخ ،٢٠٢٦/١٢/٠١ وفترة التجربة', 'تبدأ من تاريخ 2026/12/01، وفترة التجربة'],
+    'dashed date' => ['تاريخ ،2026-12-01 وينتهي', 'تاريخ 2026-12-01، وينتهي'],
+    'amount with thousands separator' => ['مبلغ ،12,000 ريال', 'مبلغ 12,000، ريال'],
+    'semicolon' => ['المادة ؛53 من النظام', 'المادة 53؛ من النظام'],
+    'at the end of a line' => ["تاريخ ،2026/12/01\nالمدة", "تاريخ 2026/12/01،\nالمدة"],
+    'comma inside the LTR run from the PDF' => [
+        "الوطنية \u{202A} ،١٠٢٣٤٥٦٧٨٩\u{202C}جوال \u{202A} ،٠٥٥١٢٣٤٥٦٧\u{202C}البريد",
+        'الوطنية 1023456789، جوال 0551234567، البريد',
+    ],
+]);
+
+it('puts punctuation stored inside a PDF LTR run back on the side it is shown on', function (string $input, string $expected) {
+    expect($this->normalizer->normalize($input))->toBe($expected);
+})->with([
+    'comma and space before a number' => [
+        "سجل تجاري رقم \u{202A} ، 1010123456\u{202C}ومقرها مدينة الرياض",
+        'سجل تجاري رقم 1010123456، ومقرها مدينة الرياض',
+    ],
+    'comma before an email' => [
+        "البريد الإلكتروني \u{202A} ،abdullah.alotaibi@example.com\u{202C}ويُشار إليه",
+        'البريد الإلكتروني abdullah.alotaibi@example.com، ويُشار إليه',
+    ],
+    'comma before and colon after an IBAN' => [
+        "رقم الآيبان\u{202A} ،SA03 8000 0000 6080 1016 7519 :\u{202C}ولا تُعد الدفعة",
+        'رقم الآيبان: SA03 8000 0000 6080 1016 7519، ولا تُعد الدفعة',
+    ],
+    'punctuation alone in a run is not moved' => [
+        "الطرف الأول\u{202A} :\u{202C}شركة نموذج\u{202A} ،\u{202C}سجل تجاري",
+        'الطرف الأول: شركة نموذج، سجل تجاري',
+    ],
+    'a run without punctuation is not changed' => [
+        "قيمة العقد (\u{202A} 45,000\u{202C}ر\u{202A}.\u{202C}س)",
+        'قيمة العقد ( 45,000 ر.س)',
+    ],
+]);
+
+it('leaves commas that are already after a number where they are', function (string $text) {
+    expect($this->normalizer->normalize($text))->toBe($text);
+})->with([
+    'after a number' => 'راتب أساسي قدره 12000 ريال، وبدل سكن 3000 ريال،',
+    'after a date' => 'تبدأ من تاريخ 2026/12/01، وتنتهي بعد سنة',
+    'comma attached to a word before a number' => 'المادة 53، 54، 55 من النظام',
+    'decimal number' => 'نسبة 2.5 بالمائة، شهريا',
+]);
 
 it('normalizes broken Arabic ligatures caused by reversed glyphs in PDF extraction', function () {
     $input = 'الطرف األول يلتزم بعدم التعديل إال بموافقة كتابية من الطرف الثاني خالل ثالثين يوماً من تاريخ اإلشعار ويستحق األجر.';
