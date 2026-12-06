@@ -21,3 +21,11 @@ it('refuses other types, Word files too', () => {
 it('refuses files over 10 MB', () => {
   expect(validateFile(fileOf('big.pdf', 'application/pdf', MAX_FILE_SIZE + 1))).toBe('size')
 })
+
+it('accepts a file exactly 10 MB', () => {
+  expect(validateFile(fileOf('exact.pdf', 'application/pdf', MAX_FILE_SIZE))).toBeNull()
+})
+
+it('accepts an uppercase PDF extension when MIME type is missing', () => {
+  expect(validateFile(fileOf('CONTRACT.PDF', ''))).toBeNull()
+})
