@@ -109,10 +109,9 @@ class DocumentController extends Controller
                     $existing->update([
                         'status' => DocumentStatus::UPLOADED,
                         'status_detail' => null,
-                        'summary_language' => app()->getLocale(),
                     ]);
 
-                    ScanFile::dispatch($existing);
+                    ScanFile::dispatch($existing, app()->getLocale());
 
                     return response()->json([
                         'id' => $existing->id,
@@ -189,7 +188,6 @@ class DocumentController extends Controller
             'storage_key' => $storageKey,
             'status' => DocumentStatus::UPLOADED,
             'status_detail' => null,
-            'summary_language' => app()->getLocale(),
             'expires_at' => $expiresAt,
         ]);
 
@@ -204,7 +202,7 @@ class DocumentController extends Controller
         ]);
 
         // Dispatch pipeline Step 1 (ScanFile)
-        ScanFile::dispatch($document);
+        ScanFile::dispatch($document, app()->getLocale());
 
         return response()->json([
             'id' => $document->id,

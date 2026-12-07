@@ -76,6 +76,8 @@ class ResumePausedDocuments extends Command
                     'status_detail' => null,
                 ]);
 
+                // Summary language: kept in the analysis once ClassifyDocument has started. A document paused
+                // before that (in ExtractText) has none saved, so it gets the user's locale, else 'ar'.
                 $job::dispatch($document);
                 $resumedCount++;
 

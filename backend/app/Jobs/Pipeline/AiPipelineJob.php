@@ -52,7 +52,10 @@ abstract class AiPipelineJob implements ShouldQueue
     /** @var list<int> */
     public array $backoff = [15, 30, 60, 120];
 
-    public function __construct(public Document $document) {}
+    /**
+     * @param  string|null  $summaryLanguage  The interface language at upload. Only used when the analysis row is created.
+     */
+    public function __construct(public Document $document, public ?string $summaryLanguage = null) {}
 
     /**
      * The status shown while this step runs.
@@ -179,7 +182,12 @@ abstract class AiPipelineJob implements ShouldQueue
             return $analysis;
         }
 
-        return $this->document->analyses()->create($run)->refresh();
+        // The interface language at upload, whatever the document language (MVP Definition section 4.2).
+        $language = $this->summaryLanguage ?? $this->document->user?->locale;
+
+        return $this->document->analyses()
+            ->create([...$run, 'summary_language' => $language === 'en' ? 'en' : 'ar'])
+            ->refresh();
     }
 
     private function openAnalysis(): ?Analysis

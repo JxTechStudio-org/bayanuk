@@ -118,14 +118,13 @@ class EvaluateGoldenSet extends Command
             'sha256' => hash('sha256', $content),
             'storage_key' => $key,
             'status' => DocumentStatus::UPLOADED,
-            'summary_language' => 'ar',
             'expires_at' => now()->addHour(),
         ]);
 
         // The sync queue does not repeat a job, so a busy provider is tried again here.
         for ($try = 1; $try <= self::TRIES; $try++) {
             try {
-                ScanFile::dispatch($document);
+                ScanFile::dispatch($document, 'ar');
             } catch (Throwable) {
                 // The job already saved the failure on the document.
             }

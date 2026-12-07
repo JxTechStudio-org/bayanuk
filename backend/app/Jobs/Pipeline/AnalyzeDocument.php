@@ -40,7 +40,7 @@ class AnalyzeDocument extends AiPipelineJob
     {
         $startedAt = hrtime(true);
         $pages = $this->pages();
-        $language = $this->summaryLanguage();
+        $language = $analysis->summary_language === 'en' ? 'en' : 'ar';
         $validator = app(ExtractionValidator::class);
 
         $result = $this->callAi(
@@ -59,7 +59,6 @@ class AnalyzeDocument extends AiPipelineJob
                 'status' => AnalysisStatus::SUCCEEDED,
                 'result' => $this->resultJson($result),
                 'summary' => $result->summary,
-                'summary_language' => $language,
                 'duration_ms' => intdiv(hrtime(true) - $startedAt, 1_000_000),
             ]);
 
@@ -69,18 +68,6 @@ class AnalyzeDocument extends AiPipelineJob
                 'processing_finished_at' => now(),
             ]);
         });
-    }
-
-    /**
-     * The interface language at upload, whatever the document language (MVP Definition section 4.2).
-     *
-     * @return 'ar'|'en'
-     */
-    private function summaryLanguage(): string
-    {
-        $language = $this->document->summary_language ?? $this->document->user?->locale;
-
-        return $language === 'en' ? 'en' : 'ar';
     }
 
     /**

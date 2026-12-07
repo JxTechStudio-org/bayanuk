@@ -14,9 +14,9 @@ use App\Services\AI\Exceptions\AiBudgetReachedException;
 use App\Services\AI\Exceptions\AiRequestException;
 use App\Services\AI\Exceptions\AiUnavailableException;
 use App\Services\Analysis\TermCatalog;
+use App\Services\Security\VirusScanner;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
@@ -32,7 +32,6 @@ beforeEach(function () {
         'status' => DocumentStatus::EXTRACTING,
         'document_type' => null,
         'language' => null,
-        'summary_language' => 'en',
         'processing_finished_at' => null,
     ]);
 
@@ -77,7 +76,7 @@ it('classifies from the first pages only, then analyzes the full text and return
         ->withArgs(fn ($document, $pages, $language) => array_keys($pages) === [1, 2, 3, 4] && $language === 'en')
         ->andReturn(extraction());
 
-    ClassifyDocument::dispatch($this->document);
+    ClassifyDocument::dispatch($this->document, 'en');
 
     $this->document->refresh();
     expect($this->document->status)->toBe(DocumentStatus::READY)
@@ -205,15 +204,42 @@ it('keeps the AI job timeout below the queue retry_after', function () {
     expect((new ClassifyDocument($this->document))->timeout)->toBeLessThan(config('queue.connections.redis.retry_after'));
 });
 
-it('saves the interface language at upload for the summary', function () {
-    Queue::fake();
+it('writes the summary in the interface language at upload, also after a budget pause in ClassifyDocument', function () {
     Storage::fake('s3');
-    Sanctum::actingAs(User::factory()->create());
+    $this->mock(VirusScanner::class)->shouldReceive('isSafe')->andReturn(true);
+    $this->ai->shouldReceive('classify')->once()->andThrow(new AiBudgetReachedException);
+    // The account is Arabic, so English can only come from the upload request.
+    Sanctum::actingAs(User::factory()->create(['locale' => 'ar']));
     $path = base_path('tests/Fixtures/sample_contract_arabic.pdf');
 
     $id = $this->post('/api/v1/documents', [
         'file' => new UploadedFile($path, 'contract.pdf', 'application/pdf', null, true),
     ], ['Accept' => 'application/json', 'Accept-Language' => 'en'])->assertStatus(202)->json('id');
 
-    expect(Document::find($id)->summary_language)->toBe('en');
+    $document = Document::findOrFail($id);
+    expect($document->status)->toBe(DocumentStatus::CLASSIFYING)
+        ->and($document->status_detail)->toBe('ai_budget_reached')
+        ->and($document->analyses()->sole()->summary_language)->toBe('en');
+
+    app()->setLocale('ar');
+    $this->ai->shouldReceive('classify')->once()->andReturn(classification());
+    $this->ai->shouldReceive('extract')->once()
+        ->withArgs(fn ($document, $pages, $language) => $language === 'en')
+        ->andReturn(extraction());
+    $this->artisan('documents:resume-paused')->assertSuccessful();
+
+    expect($document->refresh()->status)->toBe(DocumentStatus::READY)
+        ->and($document->analyses()->sole()->summary_language)->toBe('en');
 });
+
+it('uses the language of the account, else Arabic, when the upload language is not known', function (?string $locale, string $expected) {
+    $this->document->update(['user_id' => $locale === null ? null : User::factory()->create(['locale' => $locale])->id]);
+    $this->ai->shouldReceive('classify')->once()->andThrow(new AiBudgetReachedException);
+
+    ClassifyDocument::dispatch($this->document->refresh());
+
+    expect($this->document->analyses()->sole()->summary_language)->toBe($expected);
+})->with([
+    'English account' => ['en', 'en'],
+    'guest' => [null, 'ar'],
+]);

@@ -34,7 +34,16 @@ class ExtractText implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
-    public function __construct(public Document $document) {}
+    /**
+     * The interface language at upload, passed on to ClassifyDocument. Not promoted in the constructor,
+     * so a job queued before this property existed still runs.
+     */
+    public ?string $summaryLanguage = null;
+
+    public function __construct(public Document $document, ?string $summaryLanguage = null)
+    {
+        $this->summaryLanguage = $summaryLanguage;
+    }
 
     public function handle(
         ?PdfTextExtractor $pdfExtractor = null,
@@ -151,7 +160,7 @@ class ExtractText implements ShouldQueue
         }
 
         // Dispatch Step 3: ClassifyDocument
-        ClassifyDocument::dispatch($this->document);
+        ClassifyDocument::dispatch($this->document, $this->summaryLanguage);
     }
 
     protected function markFailedAsUnreadable(): void
