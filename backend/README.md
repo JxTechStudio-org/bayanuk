@@ -127,6 +127,12 @@ To stop all Docker services:
 
 After the text is extracted, `ClassifyDocument` reads the first pages and rejects anything that is not a job offer or an employment contract. `AnalyzeDocument` then extracts the terms and writes the summary. A value whose quote is not in its page is saved as "not found".
 
+Then two steps run in parallel, and the document becomes `ready` when both end, also when one of them fails:
+- `DetectFindings`: the rules in `app/Services/Findings/FindingRules.php` (thresholds in `config/bayanuk.php`), then an AI check for clauses the rules did not find. All texts are in `lang/{ar,en}/findings.php`.
+- `IndexChunks`: splits the pages into chunks and saves their `voyage-4` embeddings. It needs `VOYAGE_API_KEY`. Without it everything works except the chat (`chat_unavailable`).
+
+The chat answers "not found" without calling Gemini when no chunk is similar enough to the question (`BAYANUK_CHAT_MIN_SIMILARITY`, 0.3). This is a starting value: measure it with real questions before launch.
+
 - Provider, model, prices and limits: `config/bayanuk.php`, `ai`. Every call goes through `app/Services/AI/AIService.php`, which checks the daily budget first.
 - Prompts: `resources/prompts/{version}/`. To change one, copy the folder to a new version and set `prompt_version`, so old analyses keep pointing to the prompt that made them.
 - `BAYANUK_VISION_FALLBACK_ENABLED` (off by default) sends pages Tesseract cannot read to Gemini as images. Personal identifiers cannot be masked in an image.

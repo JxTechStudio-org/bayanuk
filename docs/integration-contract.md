@@ -108,6 +108,7 @@ Every error has the same shape (Technical Plan, section 7). The `code` is the sa
 | Document deleted after the retention period | 410 | `document_expired` | Section 6 |
 | Daily upload limit reached | 429 | `upload_limit_reached` | 2 a day for guests, 10 for signed-in users (section 6) |
 | Question limit reached | 429 | `question_limit_reached` | 3 per document for guests, 20 for signed-in users |
+| Chat is not available for the document | 409 | `chat_unavailable` | The document is not ready yet, or preparing it for chat failed (section 14) |
 | Daily AI budget reached | 429 | `ai_budget_reached` | Returned by the upload and by the ask endpoint, until the budget resets (sections 6 and 8) |
 | Too many sign-in link requests | 429 | `magic_link_limit_reached` | Section 10 |
 | Too many requests (any other rate limit) | 429 | `too_many_requests` | Rate limits per IP, guest token and user (Technical Plan, section 8) |
@@ -471,3 +472,9 @@ POST /api/v1/documents/{id}/chat
 ```
 
 When the answer is not in the document, `answer_found` is `false`, and the frontend shows a clear message (MVP Definition, section 8).
+
+- `question` is required, up to 500 characters.
+- `answer` is never empty. With `answer_found: false` it is a fixed text in the language of the question: not found, or, for a question that asks for a legal opinion, a suggestion to ask a specialist.
+- Personal identifiers in a question (ID, IBAN, phone, email) are masked, so the history can show `[PHONE]` in place of what the user typed.
+- When preparing the document for chat failed, the result still works, and `POST /chat` answers `409 chat_unavailable`. `GET /chat` still answers `200`.
+- A question that ends in an error is not counted.

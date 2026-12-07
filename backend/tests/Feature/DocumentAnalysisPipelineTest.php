@@ -10,6 +10,7 @@ use App\Models\DocumentPage;
 use App\Models\User;
 use App\Services\AI\AIResult;
 use App\Services\AI\AIService;
+use App\Services\AI\EmbeddingResult;
 use App\Services\AI\Exceptions\AiBudgetReachedException;
 use App\Services\AI\Exceptions\AiRequestException;
 use App\Services\AI\Exceptions\AiUnavailableException;
@@ -27,6 +28,11 @@ uses(TestCase::class, RefreshDatabase::class);
 beforeEach(function () {
     $this->ai = Mockery::mock(AIService::class);
     $this->app->instance(AIService::class, $this->ai);
+    // Steps 5 and 6 are tested in FinishingStepsTest.
+    $this->ai->shouldReceive('detectClauses')->andReturn(new AIResult(['clauses' => []]))->byDefault();
+    $this->ai->shouldReceive('embed')->andReturnUsing(
+        fn ($document, $texts) => new EmbeddingResult(array_fill(0, count($texts), array_fill(0, 1024, 0.1))),
+    )->byDefault();
 
     $this->document = Document::factory()->create([
         'status' => DocumentStatus::EXTRACTING,
@@ -108,10 +114,9 @@ it('classifies from the first pages only, then analyzes the full text and return
         // The stated total is kept, and the difference becomes a finding in the summary language.
         ->and($terms['compensation.total_monthly']['value'])->toBe(12000);
 
-    expect($response->json('analysis.findings'))->toHaveCount(1)
-        ->and($response->json('analysis.findings.0'))->toMatchArray([
-            'category' => 'salary_mismatch', 'severity' => 'high', 'title' => 'Salary does not add up', 'page' => 2,
-        ])
+    expect($response->json('analysis.findings.0'))->toMatchArray([
+        'category' => 'salary_mismatch', 'severity' => 'high', 'title' => 'Salary does not add up', 'page' => 2,
+    ])
         ->and($response->json('analysis.findings.0.explanation'))->toContain('10,000')->toContain('12,000');
 });
 
