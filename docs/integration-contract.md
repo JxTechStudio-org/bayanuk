@@ -380,7 +380,7 @@ The `key` of a term is its path in `analyses.result`, as in the example in the D
 | --- | --- | --- |
 | Document | `employer_name` | text |
 | Document | `job_title` | text |
-| Contract | `contract.type` | text, for example `fixed_term` |
+| Contract | `contract.type` | code: `fixed_term`, `indefinite`, `specific_task` or `other` |
 | Contract | `contract.start_date` | text, `YYYY-MM-DD` |
 | Contract | `contract.duration_months` | number |
 | Contract | `contract.renewal` | text |
@@ -393,7 +393,7 @@ The `key` of a term is its path in `analyses.result`, as in the example in the D
 | Compensation | `compensation.transportation` | number |
 | Compensation | `compensation.other` | text |
 | Compensation | `compensation.total_monthly` | number |
-| Compensation | `compensation.pay_frequency` | text, for example `monthly` |
+| Compensation | `compensation.pay_frequency` | code: `monthly`, `biweekly` (every two weeks), `weekly`, `daily` or `other` |
 | Working time | `working_time.hours_per_week` | number |
 | Working time | `working_time.working_days` | text |
 | Working time | `working_time.overtime` | text |
@@ -415,13 +415,19 @@ The `key` of a term is its path in `analyses.result`, as in the example in the D
 
 The currency of the amounts is in `unit` (for example `SAR`), not a term of its own.
 
+### Language of the values
+
+- **Codes** (`contract.type` and `compensation.pay_frequency`): the same in both languages, and the frontend translates them. `other` means the document states another type or frequency, which the `quote` shows.
+- **Text values**: in the language of their `quote`, not translated, so the user can check them against the document.
+- **Summary and findings**: in the interface language at upload (`Accept-Language`), whatever the document language.
+
 ### Yes or no values
 
-A field whose answer is yes or no has the text value `yes` or `no`, because `extracted_terms` has `value_text` and `value_number` only. The details (for example, medical insurance that covers the family) come from the `quote`.
+A field whose answer is yes or no has the text value `yes` or `no`, because `extracted_terms` has `value_text` and `value_number` only. The details (for example, medical insurance that covers the family) come from the `quote`. `no` means the document says so. When the document does not mention it, the term is not found.
 
 ### Feedback
 
-From the Database Schema (`analysis_feedback`). `rating` is `1` (thumbs up) or `-1` (thumbs down). `field_key` and `comment` are optional.
+From the Database Schema (`analysis_feedback`). `rating` is `1` (thumbs up) or `-1` (thumbs down). `field_key` (one of the term names above) and `comment` (up to 1000 characters) are optional.
 
 ```
 POST /api/v1/analyses/{id}/feedback
@@ -430,7 +436,7 @@ POST /api/v1/analyses/{id}/feedback
 → 201
 ```
 
-It answers `201` because it creates a new rating, like `POST /guest-token`.
+It answers `201` with no body, because it creates a new rating. An analysis that does not exist or is not the user's answers `document_not_found` (404).
 
 ## 14. Chat
 

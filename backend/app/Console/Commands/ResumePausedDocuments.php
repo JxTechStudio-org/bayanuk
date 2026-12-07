@@ -3,6 +3,8 @@
 namespace App\Console\Commands;
 
 use App\Enums\DocumentStatus;
+use App\Jobs\Pipeline\AnalyzeDocument;
+use App\Jobs\Pipeline\ClassifyDocument;
 use App\Jobs\Pipeline\ExtractText;
 use App\Models\Document;
 use App\Services\AI\BudgetGuard;
@@ -60,14 +62,21 @@ class ResumePausedDocuments extends Command
         $resumedCount = 0;
 
         foreach ($pausedDocuments as $document) {
-            // Re-dispatch the appropriate pipeline job based on current document status
-            if ($document->status === DocumentStatus::EXTRACTING) {
+            // Re-dispatch the step the document paused in
+            $job = match ($document->status) {
+                DocumentStatus::EXTRACTING => ExtractText::class,
+                DocumentStatus::CLASSIFYING => ClassifyDocument::class,
+                DocumentStatus::ANALYZING => AnalyzeDocument::class,
+                default => null,
+            };
+
+            if ($job !== null) {
                 // Clear the paused reason only when re-dispatching
                 $document->update([
                     'status_detail' => null,
                 ]);
 
-                ExtractText::dispatch($document);
+                $job::dispatch($document);
                 $resumedCount++;
 
                 Log::info("Resumed document {$document->id} from ai_budget_reached pause", [

@@ -109,6 +109,7 @@ class DocumentController extends Controller
                     $existing->update([
                         'status' => DocumentStatus::UPLOADED,
                         'status_detail' => null,
+                        'summary_language' => app()->getLocale(),
                     ]);
 
                     ScanFile::dispatch($existing);
@@ -188,6 +189,7 @@ class DocumentController extends Controller
             'storage_key' => $storageKey,
             'status' => DocumentStatus::UPLOADED,
             'status_detail' => null,
+            'summary_language' => app()->getLocale(),
             'expires_at' => $expiresAt,
         ]);
 

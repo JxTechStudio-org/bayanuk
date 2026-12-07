@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\V1\AnalysisFeedbackController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\DocumentController;
 use App\Http\Controllers\Api\V1\GuestTokenController;
@@ -32,6 +33,9 @@ Route::prefix('v1')->group(function () {
         Route::get('/documents/{id}/file', [DocumentController::class, 'file'])->whereUuid('id');
         Route::get('/documents/{id}', [DocumentController::class, 'show'])->whereUuid('id');
         Route::delete('/documents/{id}', [DocumentController::class, 'destroy'])->whereUuid('id');
+
+        // Result Feedback (Integration Contract Section 13)
+        Route::post('/analyses/{id}/feedback', [AnalysisFeedbackController::class, 'store'])->whereUuid('id');
     });
 
     // Authentication Routes

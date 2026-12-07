@@ -29,6 +29,7 @@ class Document extends Model
         'storage_key',
         'page_count',
         'language',
+        'summary_language',
         'document_type',
         'status',
         'status_detail',

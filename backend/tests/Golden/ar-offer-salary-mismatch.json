@@ -1,0 +1,22 @@
+{
+    "file": "ar-offer-salary-mismatch.pdf",
+    "document_type": "job_offer",
+    "language": "ar",
+    "salary_mismatch": true,
+    "terms": {
+        "employer_name": "ركن الإبداع",
+        "job_title": "مصممة جرافيك",
+        "compensation.basic_salary": 6000,
+        "compensation.housing": 1500,
+        "compensation.transportation": 600,
+        "compensation.other": "200",
+        "compensation.total_monthly": 9000,
+        "annual_leave_days": 25,
+        "probation_days": 90,
+        "contract.duration_months": null,
+        "notice.employee_days": null,
+        "working_time.hours_per_week": null,
+        "benefits.medical_insurance": null,
+        "non_compete.exists": null
+    }
+}

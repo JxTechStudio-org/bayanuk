@@ -2,11 +2,13 @@
 
 use App\Enums\DocumentStatus;
 use App\Enums\ExtractionMethod;
+use App\Jobs\Pipeline\ClassifyDocument;
 use App\Jobs\Pipeline\ExtractText;
 use App\Models\Document;
 use App\Models\DocumentPage;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
@@ -14,6 +16,7 @@ uses(TestCase::class, RefreshDatabase::class);
 
 beforeEach(function () {
     Storage::fake('s3');
+    Queue::fake([ClassifyDocument::class]);
 });
 
 describe('Definition of Done (DoD) - Real Contract Fixtures', function () {

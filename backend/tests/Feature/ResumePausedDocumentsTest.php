@@ -2,6 +2,8 @@
 
 use App\Console\Commands\ResumePausedDocuments;
 use App\Enums\DocumentStatus;
+use App\Jobs\Pipeline\AnalyzeDocument;
+use App\Jobs\Pipeline\ClassifyDocument;
 use App\Jobs\Pipeline\ExtractText;
 use App\Models\Document;
 use App\Services\AI\BudgetGuard;
@@ -109,7 +111,7 @@ test('it does not resume paused documents if the daily AI budget is still reache
     Queue::assertNothingPushed();
 });
 
-test('it does not clear status_detail for paused documents with unhandled non-extracting status', function () {
+test('it does not clear status_detail for paused documents with a status no job handles', function () {
     $nonExtractingDoc = Document::create([
         'guest_token_hash' => str_repeat('z', 64),
         'original_filename' => 'future.pdf',
@@ -117,7 +119,7 @@ test('it does not clear status_detail for paused documents with unhandled non-ex
         'file_size' => 1024,
         'sha256' => hash('sha256', 'future'),
         'storage_key' => 'documents/future.pdf',
-        'status' => DocumentStatus::ANALYZING,
+        'status' => DocumentStatus::INDEXING,
         'status_detail' => 'ai_budget_reached',
         'expires_at' => now()->addHours(24),
     ]);
@@ -131,12 +133,24 @@ test('it does not clear status_detail for paused documents with unhandled non-ex
 
     $nonExtractingDoc->refresh();
 
-    // Must remain paused because ANALYZING resume is not handled yet
+    // Must remain paused because the indexing step is not built yet
     expect($nonExtractingDoc->status_detail)->toBe('ai_budget_reached')
-        ->and($nonExtractingDoc->status)->toBe(DocumentStatus::ANALYZING);
+        ->and($nonExtractingDoc->status)->toBe(DocumentStatus::INDEXING);
 
     Queue::assertNothingPushed();
 });
+
+test('it resumes a paused document from the step it stopped in', function (DocumentStatus $status, string $job) {
+    $document = Document::factory()->create(['status' => $status, 'status_detail' => 'ai_budget_reached']);
+
+    $this->artisan('documents:resume-paused')->assertSuccessful();
+
+    expect($document->refresh()->status_detail)->toBeNull();
+    Queue::assertPushed($job, fn ($pushed) => $pushed->document->id === $document->id);
+})->with([
+    'classifying' => [DocumentStatus::CLASSIFYING, ClassifyDocument::class],
+    'analyzing' => [DocumentStatus::ANALYZING, AnalyzeDocument::class],
+]);
 
 test('the resume job is registered to run daily at 00:00 Asia/Riyadh in the console schedule', function () {
     $schedule = app(Schedule::class);
