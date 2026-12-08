@@ -207,7 +207,12 @@
       "no": "No",
       "fixed_term": "Fixed term",
       "indefinite": "Indefinite",
-      "monthly": "Monthly"
+      "specific_task": "Specific task",
+      "monthly": "Monthly",
+      "biweekly": "Biweekly",
+      "weekly": "Weekly",
+      "daily": "Daily",
+      "other": "Other"
     },
     "termsTitle": "Key terms",
     "groups": {
