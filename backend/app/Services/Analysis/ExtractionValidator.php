@@ -10,7 +10,8 @@ use Illuminate\Validation\Rule;
  * Checks the model's extraction before anything is saved (Technical Plan section 6.2).
  *
  * - Output with the wrong structure is invalid: the call is repeated once.
- * - One value in the wrong format, or with a quote that is not in its page, becomes "not found".
+ * - One value becomes "not found" when its format is wrong, its quote is not in its page,
+ *   or the value is not written in that quote.
  *
  * @phpstan-import-type Term from ExtractionResult
  * @phpstan-import-type Allowance from ExtractionResult
@@ -22,7 +23,10 @@ class ExtractionValidator
 
     private const PAY_PARTS = ['compensation.basic_salary', 'compensation.housing', 'compensation.transportation'];
 
-    public function __construct(private readonly QuoteVerifier $quotes) {}
+    public function __construct(
+        private readonly QuoteVerifier $quotes,
+        private readonly ValueVerifier $values,
+    ) {}
 
     /**
      * @param  array<mixed>  $data
@@ -64,7 +68,7 @@ class ExtractionValidator
             }
 
             $value = TermCatalog::parse($key, (string) $item['value']);
-            if ($value === null || ! $this->isQuoted($item, $pages)) {
+            if ($value === null || ! $this->isQuoted($item, $pages) || ! $this->values->matches($key, $value, $item['quote'])) {
                 $droppedParts[] = $key;
 
                 continue;
@@ -80,7 +84,7 @@ class ExtractionValidator
 
         $allowances = [];
         foreach ($data['allowances'] as $item) {
-            if ($this->isQuoted($item, $pages)) {
+            if ($this->isQuoted($item, $pages) && $this->isAllowanceInQuote($item)) {
                 $allowances[] = [
                     'name' => $item['name'],
                     'amount' => $item['amount'] === null ? null : (float) $item['amount'],
@@ -119,6 +123,18 @@ class ExtractionValidator
         $page = $pages[(int) $item['page']] ?? null;
 
         return $page !== null && $this->quotes->exists((string) $item['quote'], $page);
+    }
+
+    /**
+     * Without an amount, the name says how the allowance is stated: "Housing (25% of basic salary)".
+     *
+     * @param  array<string, mixed>  $item
+     */
+    private function isAllowanceInQuote(array $item): bool
+    {
+        return $item['amount'] === null
+            ? $this->values->hasNumbersOf($item['name'], $item['quote'])
+            : $this->values->hasAmount((float) $item['amount'], $item['quote']);
     }
 
     private function shorten(string $quote): string
