@@ -52,14 +52,16 @@ class NumberReader
         'اسبوع' => ['week', 1], 'اسبوعا' => ['week', 1], 'اسابيع' => ['week', 0], 'اسبوعان' => ['week', 2], 'اسبوعين' => ['week', 2],
         'week' => ['week', 1], 'weeks' => ['week', 0],
         'شهر' => ['month', 1], 'شهرا' => ['month', 1], 'اشهر' => ['month', 0], 'شهور' => ['month', 0], 'شهران' => ['month', 2], 'شهرين' => ['month', 2],
-        'month' => ['month', 1], 'months' => ['month', 0],
+        'month' => ['month', 1], 'months' => ['month', 0], 'mth' => ['month', 1], 'mths' => ['month', 0], 'mos' => ['month', 0],
         'سنه' => ['year', 1], 'سنوات' => ['year', 0], 'سنين' => ['year', 0], 'سنتان' => ['year', 2], 'سنتين' => ['year', 2],
         'عام' => ['year', 1], 'عاما' => ['year', 1], 'اعوام' => ['year', 0], 'عامان' => ['year', 2], 'عامين' => ['year', 2],
-        'year' => ['year', 1], 'years' => ['year', 0],
+        'year' => ['year', 1], 'years' => ['year', 0], 'yr' => ['year', 1], 'yrs' => ['year', 0],
     ];
 
     /** Words that may stand between a number and its period: "30 calendar days". */
     private const BETWEEN = ['calendar', 'working', 'business', 'consecutive', 'continuous', 'full', 'complete', 'paid', 'gregorian'];
+
+    private const HOURS = ['ساعه', 'ساعات', 'hour', 'hours'];
 
     /** @var array<string, int> */
     private array $words = [];
@@ -74,11 +76,11 @@ class NumberReader
     }
 
     /**
-     * One spelling for each word, on top of what QuoteVerifier ignores: ة = ه and ئ = ي.
+     * One spelling for each word, on top of what QuoteVerifier ignores: ة = ه, ئ = ي, and مسئول = مسؤول.
      */
     public function simplify(string $text): string
     {
-        return str_replace(['ة', 'ئ'], ['ه', 'ي'], $this->quotes->simplify($text));
+        return str_replace(['ئو', 'ؤ', 'ة', 'ئ'], ['وو', 'و', 'ه', 'ي'], $this->quotes->simplify($text));
     }
 
     /**
@@ -182,6 +184,12 @@ class NumberReader
                 $at++;
             }
 
+            // "الأشهر الثلاثة الأولى": the number comes after its period.
+            $before = $number['start'] - 1;
+            if (str_starts_with($tokens[$number['start']], 'ال') && preg_match('/^(ب|ل|و|ف)?(ال|ل)(اشهر|شهور|ايام|اسابيع|سنوات)$/u', $tokens[$before] ?? '') === 1) {
+                $at = $before;
+            }
+
             $unit = $this->period($tokens[$at] ?? '')[0] ?? null;
             if ($unit !== null) {
                 $used[$at] = true;
@@ -196,8 +204,10 @@ class NumberReader
         foreach ($tokens as $at => $token) {
             [$unit, $count] = $this->period($token) ?? [null, 0];
             if ($count > 0 && ! isset($used[$at])) {
+                // "نصف سنة", "half a year"
+                $isHalfOf = preg_match('/(^| )(نصف|half( an?)?)$/u', implode(' ', array_slice($tokens, max(0, $at - 2), min(2, $at)))) === 1;
                 $periods[$at] = [
-                    'value' => $count + ($this->halfLength($tokens, $at + 1) > 0 ? 0.5 : 0),
+                    'value' => ($isHalfOf ? 0.5 : $count) + ($this->halfLength($tokens, $at + 1) > 0 ? 0.5 : 0),
                     'unit' => $unit,
                     'joined' => $this->isJoined($tokens, $at),
                 ];
@@ -267,9 +277,18 @@ class NumberReader
                 $at += $skip;
             }
 
+            // "42 ساعة ونصف"
+            if (in_array($tokens[$at + 1] ?? '', self::HOURS, true) && $this->halfLength($tokens, $at + 2) > 0) {
+                $at++;
+            }
             $half = $this->halfLength($tokens, $at + 1);
             $at += $half;
-            $numbers[] = ['value' => $total + $current + ($half > 0 ? 0.5 : 0), 'start' => $start, 'end' => $at + 1];
+            $numbers[] = [
+                // "8 آلاف ونصف" is 8500.
+                'value' => $total + $current + ($half === 0 ? 0 : ($total > 0 && $current === 0.0 ? 500 : 0.5)),
+                'start' => $start,
+                'end' => $at + 1,
+            ];
         }
 
         return $numbers;

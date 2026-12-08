@@ -3,6 +3,7 @@
 use App\Services\Analysis\ExtractionValidator;
 use App\Services\Analysis\TermCatalog;
 use App\Services\Analysis\ValueVerifier;
+use Illuminate\Support\Facades\Log;
 use Tests\TestCase;
 
 uses(TestCase::class);
@@ -74,6 +75,22 @@ it('accepts a value that is written in its quote', function (string $key, string
     ['job_title', 'Sales Associate', 'the position of SALES ASSOCIATE'],
     ['termination.penalties', 'خصم راتب شهرين', 'يخصم راتب شهرين عند المخالفة'],
     ['working_time.working_days', 'من الأحد إلى الخميس، 8:00 إلى 17:00', 'من الأحد إلى الخميس من 8 إلى 17'],
+    ['compensation.basic_salary', '8000', 'SAR 8k'],
+    ['compensation.basic_salary', '8500', '8 آلاف ونصف ريال'],
+    ['working_time.hours_per_week', '42.5', '42 ساعة ونصف'],
+    ['probation_days', '90', 'الأشهر الثلاثة الأولى فترة تجربة'],
+    ['probation_days', '180', 'فترة التجربة نصف سنة'],
+    ['probation_days', '90', '3 mths probation'],
+    ['contract.duration_months', '24', 'Term: 2 yrs'],
+    ['contract.duration_months', '6', 'half a year'],
+    ['contract.type', 'fixed_term', 'عقد عمل سنوي'],
+    ['contract.type', 'fixed_term', 'يبدأ العقد في 2026/11/01 وينتهي في 2027/10/31'],
+    ['contract.type', 'indefinite', 'عقد مفتوح المدة'],
+    ['contract.type', 'indefinite', 'a contract without a fixed term'],
+    ['contract.type', 'specific_task', 'عقد لأداء عمل محدد'],
+    ['contract.type', 'specific_task', 'to complete a specific piece of work'],
+    ['compensation.pay_frequency', 'biweekly', 'paid every 14 days'],
+    ['job_title', 'مسؤول مبيعات', 'بوظيفة مسئول مبيعات'],
     ['non_compete.exists', 'yes', 'لا يعمل الموظف لدى منافس'],
 ]);
 
@@ -97,7 +114,9 @@ it('refuses a value that is not written in its quote', function (string $key, st
     ['contract.start_date', '2026-12-01', 'يبدأ العقد في 2026/11/01'],
     ['contract.start_date', '2027-11-01', 'starting November 1, 2026'],
     ['contract.start_date', '2026-11-01', 'تاريخ المباشرة يحدد لاحقاً'],
+    ['contract.duration_months', '12', 'مدة العقد نصف سنة'],
     ['contract.type', 'fixed_term', 'عقد عمل غير محدد المدة'],
+    ['contract.type', 'fixed_term', 'a contract without a fixed term'],
     ['contract.type', 'indefinite', 'عقد عمل محدد المدة'],
     ['contract.type', 'specific_task', 'عقد عمل محدد المدة'],
     ['compensation.pay_frequency', 'weekly', 'يدفع الراتب نهاية كل شهر'],
@@ -107,6 +126,18 @@ it('refuses a value that is not written in its quote', function (string $key, st
     ['job_title', 'مدير مالي', 'يعمل الموظف بوظيفة محاسب'],
     ['termination.penalties', 'خصم 5000 ريال', 'يخصم مبلغ 3000 ريال عند المخالفة'],
 ]);
+
+it('logs the key of a dropped value, without the document content', function () {
+    Log::spy();
+
+    app(ExtractionValidator::class)->validate([
+        'terms' => [['key' => 'probation_days', 'value' => '180', 'page' => 1, 'quote' => 'فترة التجربة ثلاثة أشهر']],
+        'allowances' => [], 'currency' => null, 'summary' => 'هذا عقد عمل فيه فترة تجربة ثلاثة أشهر.',
+    ], [1 => 'فترة التجربة ثلاثة أشهر.']);
+
+    Log::shouldHaveReceived('info')->once()
+        ->with('Extracted value is not written in its quote', ['key' => 'probation_days']);
+});
 
 it('turns a term or an allowance that does not match its quote into not found', function () {
     $result = app(ExtractionValidator::class)->validate([

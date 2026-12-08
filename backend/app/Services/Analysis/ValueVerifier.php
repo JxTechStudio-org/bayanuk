@@ -16,13 +16,16 @@ class ValueVerifier
         9 => 'سبتمبر|september|sept|sep', 10 => 'اكتوبر|october|oct', 11 => 'نوفمبر|november|nov', 12 => 'ديسمبر|december|dec',
     ];
 
-    private const INDEFINITE = '/غير (ال)?(محدد|محدود)|\b(indefinite|unlimited|open ended|permanent)\b|دايم/u';
+    private const INDEFINITE = '/غير (ال)?(محدد|محدود)|مفتوح|دايم|\b(indefinite|unlimited|open ended|permanent|(non|no|not|without a) fixed)\b/u';
 
-    private const FIXED_TERM = '/(?<!غير )(?<!غير ال)(محدد|محدود)|\b(fixed|limited|definite)\b/u';
+    private const FIXED_TERM = '/(?<!غير )(?<!غير ال)(محدد|محدود)|(?<!non )(?<!no )(?<!not )(?<!without a )\b(fixed|limited|definite)\b/u';
 
-    private const SPECIFIC_TASK = '/عمل معين|مهمه|مشروع|انجاز|\b(tasks?|projects?|assignment|specific (work|job))\b/u';
+    /** "عقد سنوي" and a contract with an end date also state a fixed term. */
+    private const HAS_END = '/سنوي|[يت]نتهي|\b(annual|ends?|ending|expires?)\b/u';
 
-    private const BIWEEKLY = '/اسبوعين|\b(bi ?weekly|fortnight(ly)?|(two|2) weeks|(other|second) week)\b/u';
+    private const SPECIFIC_TASK = '/عمل (معين|محدد(?!ه? (ال)?مده))|مهمه|مشروع|انجاز|\b(tasks?|projects?|assignment|specific (work|job)|piece of work)\b/u';
+
+    private const BIWEEKLY = '/اسبوعين|\b(bi ?weekly|fortnight(ly)?|(two|2) weeks|14 days|(other|second) week)\b/u';
 
     public function __construct(private readonly NumberReader $reader) {}
 
@@ -104,7 +107,7 @@ class ValueVerifier
             'indefinite' => preg_match(self::INDEFINITE, $text) === 1,
             // "مدة العقد سنتان" also states a fixed term.
             'fixed_term' => preg_match(self::FIXED_TERM, $text) === 1
-                || (preg_match(self::INDEFINITE, $text) !== 1 && $this->reader->hasPeriod($quote)),
+                || (preg_match(self::INDEFINITE, $text) !== 1 && ($this->reader->hasPeriod($quote) || preg_match(self::HAS_END, $text) === 1)),
             'specific_task' => preg_match(self::SPECIFIC_TASK, $text) === 1,
             default => true,
         };

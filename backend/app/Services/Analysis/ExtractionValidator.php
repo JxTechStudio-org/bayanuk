@@ -3,6 +3,7 @@
 namespace App\Services\Analysis;
 
 use App\Services\AI\Exceptions\InvalidAiOutputException;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 
@@ -68,7 +69,15 @@ class ExtractionValidator
             }
 
             $value = TermCatalog::parse($key, (string) $item['value']);
-            if ($value === null || ! $this->isQuoted($item, $pages) || ! $this->values->matches($key, $value, $item['quote'])) {
+            if ($value === null || ! $this->isQuoted($item, $pages)) {
+                $droppedParts[] = $key;
+
+                continue;
+            }
+            if (! $this->values->matches($key, $value, $item['quote'])) {
+                // The key only, never the value or the quote. Many of these for one key can mean
+                // that NumberReader does not know how contracts write it.
+                Log::info('Extracted value is not written in its quote', ['key' => $key]);
                 $droppedParts[] = $key;
 
                 continue;
