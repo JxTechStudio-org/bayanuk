@@ -24,7 +24,16 @@ class ScanFile implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
-    public function __construct(public Document $document) {}
+    /**
+     * The interface language at upload, passed on to ClassifyDocument. Not promoted in the constructor,
+     * so a job queued before this property existed still runs.
+     */
+    public ?string $summaryLanguage = null;
+
+    public function __construct(public Document $document, ?string $summaryLanguage = null)
+    {
+        $this->summaryLanguage = $summaryLanguage;
+    }
 
     public function handle(?PageCounter $pageCounter = null, ?VirusScanner $virusScanner = null): void
     {
@@ -90,7 +99,7 @@ class ScanFile implements ShouldQueue
             ]);
 
             // Dispatch Step 2: ExtractText
-            ExtractText::dispatch($this->document);
+            ExtractText::dispatch($this->document, $this->summaryLanguage);
         } finally {
             if (file_exists($tmpPath)) {
                 @unlink($tmpPath);

@@ -1,0 +1,18 @@
+{
+    "file": "en-offer-short.pdf",
+    "document_type": "job_offer",
+    "language": "en",
+    "salary_mismatch": false,
+    "terms": {
+        "employer_name": "Cedar Home Stores",
+        "job_title": "Sales Associate",
+        "contract.type": "fixed_term",
+        "contract.duration_months": 24,
+        "compensation.total_monthly": 5500,
+        "compensation.basic_salary": null,
+        "compensation.housing": null,
+        "probation_days": null,
+        "annual_leave_days": null,
+        "notice.employer_days": null
+    }
+}

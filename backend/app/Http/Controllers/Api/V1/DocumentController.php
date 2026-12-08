@@ -111,7 +111,7 @@ class DocumentController extends Controller
                         'status_detail' => null,
                     ]);
 
-                    ScanFile::dispatch($existing);
+                    ScanFile::dispatch($existing, app()->getLocale());
 
                     return response()->json([
                         'id' => $existing->id,
@@ -202,7 +202,7 @@ class DocumentController extends Controller
         ]);
 
         // Dispatch pipeline Step 1 (ScanFile)
-        ScanFile::dispatch($document);
+        ScanFile::dispatch($document, app()->getLocale());
 
         return response()->json([
             'id' => $document->id,

@@ -77,7 +77,9 @@ Everything runs with Docker Compose from the repository root: API (PHP-FPM), que
 
   - Production: Real mail credentials and API keys are injected securely via the Jenkins Pipeline variables at deployment time.
 
-   Google sign-in, and AI provider settings (`GOOGLE_*`, `GEMINI_API_KEY`, `VOYAGE_API_KEY`, `BAYANUK_DAILY_AI_BUDGET_USD`) can stay empty until those features are implemented.
+   **Gemini:** document analysis needs `GEMINI_API_KEY` (create one in Google AI Studio). Without it the app works, but every document ends as `failed` with `analysis_failed`. On a free key Google may use what is sent to improve its products, so use made-up contracts only. After changing the key, restart the worker: `docker compose --env-file backend/.env restart horizon`.
+
+   Google sign-in and Voyage settings (`GOOGLE_*`, `VOYAGE_API_KEY`) can stay empty until those features are implemented.
 
 3. **Start all Docker services (PostgreSQL, Redis, RustFS, ClamAV, API, Horizon, Scheduler):**
 ```bash
@@ -120,6 +122,19 @@ To stop all Docker services:
    The list is optional. Ligature repair only runs on pages that show reversed lam-alif ligatures (`األول`, `اإلشعار`, `اآلخر`, `االلتزام`, `إال`, `خالل` or `هللا`). `ال`, `وال` and `فال` alone do not count, because they also appear in correct text (`تلتزم ال شركة`), and they are only turned into `لا`, `ولا` and `فلا` on a page with one of those markers. On those pages a short built-in list fixes the common words (`إلا`, `خلال`, `ولا`, `العلاوة`...) with or without the word list, and the word list repairs the rest. On other pages, a word that is in the list is never changed.
 
 **Note:** The local environment includes an Nginx container via --profile local which automatically proxies HTTP requests to the PHP-FPM API container.
+
+## Document Analysis
+
+After the text is extracted, `ClassifyDocument` reads the first pages and rejects anything that is not a job offer or an employment contract. `AnalyzeDocument` then extracts the terms and writes the summary. A value whose quote is not in its page is saved as "not found".
+
+- Provider, model, prices and limits: `config/bayanuk.php`, `ai`. Every call goes through `app/Services/AI/AIService.php`, which checks the daily budget first.
+- Prompts: `resources/prompts/{version}/`. To change one, copy the folder to a new version and set `prompt_version`, so old analyses keep pointing to the prompt that made them.
+- `BAYANUK_VISION_FALLBACK_ENABLED` (off by default) sends pages Tesseract cannot read to Gemini as images. Personal identifiers cannot be masked in an image.
+
+Measure accuracy on the golden set (`tests/Golden`) before every prompt or model change. It calls the real AI and uses the daily budget:
+```bash
+  docker compose --env-file backend/.env exec api php artisan bayanuk:eval --delay=15
+```
 
 ## Code Quality & Testing
 

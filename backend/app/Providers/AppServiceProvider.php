@@ -2,6 +2,8 @@
 
 namespace App\Providers;
 
+use App\Services\AI\AIService;
+use App\Services\AI\PrismAIService;
 use App\Services\Auth\GuestDocumentClaimer;
 use App\Services\Security\ClamAvScanner;
 use App\Services\Security\VirusScanner;
@@ -17,6 +19,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+        $this->app->bind(AIService::class, PrismAIService::class);
+
         $this->app->singleton(VirusScanner::class, function () {
             return new ClamAvScanner(
                 (string) config('services.clamav.host', 'clamav'),

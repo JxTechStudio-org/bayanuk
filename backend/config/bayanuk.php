@@ -49,6 +49,40 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | AI Service
+    |--------------------------------------------------------------------------
+    |
+    | Provider, model and prices for the AI calls (AI Stack Decision v2.0). Only
+    | app/Services/AI uses the provider; its API key is read by config/prism.php
+    | (GEMINI_API_KEY). Prices are USD per 1M tokens, and the last one whose
+    | `from` date (Asia/Riyadh) has passed is used. A model without a price is
+    | refused, because its cost would not count toward the daily budget.
+    |
+    */
+    'ai' => [
+        'provider' => env('BAYANUK_AI_PROVIDER', 'gemini'),
+        'model' => env('GEMINI_MODEL', 'gemini-3.8-flash'),
+        'prompt_version' => 'v1',
+        'temperature' => 0,
+        'thinking_level' => 'low',
+        'max_output_tokens' => 16000,
+        'request_timeout' => 90,
+        'classify_pages' => 3,
+
+        // Sends the image of a page Tesseract cannot read to the AI provider. Personal identifiers
+        // cannot be masked inside an image, so this stays off until it is approved.
+        'vision_fallback_enabled' => (bool) env('BAYANUK_VISION_FALLBACK_ENABLED', false),
+
+        'prices' => [
+            'gemini-3.8-flash' => [
+                ['from' => '2026-01-01', 'input' => 0.75, 'output' => 3.75],
+                ['from' => '2027-01-01', 'input' => 1.50, 'output' => 7.50],
+            ],
+        ],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Automatic Data Retention Periods
     |--------------------------------------------------------------------------
     |

@@ -14,6 +14,10 @@ use Tests\TestCase;
 
 uses(TestCase::class, RefreshDatabase::class);
 
+beforeEach(function () {
+    config(['bayanuk.ai.vision_fallback_enabled' => true]);
+});
+
 describe('Tier 1: Tesseract OCR execution', function () {
     it('uses Tesseract OCR when it extracts valid readable Arabic and English text', function () {
         $document = Document::factory()->create(['is_scanned' => false]);
@@ -52,6 +56,30 @@ describe('Tier 1: Tesseract OCR execution', function () {
 });
 
 describe('Tier 2: AI Budget Guard before Gemini Vision OCR fallback', function () {
+    it('never sends a page image to the AI while the vision fallback is off', function () {
+        config(['bayanuk.ai.vision_fallback_enabled' => false]);
+        $document = Document::factory()->create(['status' => 'extracting', 'status_detail' => null]);
+
+        $aiServiceMock = Mockery::mock(AIService::class);
+        $aiServiceMock->shouldNotReceive('ocrFallback');
+
+        $ocrExtractor = new class(new ArabicTextChecker, new TextNormalizer, new PiiMasker, new BudgetGuard, $aiServiceMock) extends OcrExtractor
+        {
+            protected function renderPageToImage(string $pdfPath, int $page): ?string
+            {
+                return tempnam(sys_get_temp_dir(), 'test_page_') ?: null;
+            }
+
+            protected function runTesseract(string $imagePath): string
+            {
+                return '';
+            }
+        };
+
+        expect($ocrExtractor->extractPage('/fake/scanned.pdf', 1, $document)->needsOcr)->toBeTrue()
+            ->and($document->refresh()->status_detail)->toBeNull();
+    });
+
     it('pauses document with status_detail ai_budget_reached when daily budget is reached and Tesseract fails', function () {
         $document = Document::factory()->create([
             'status' => 'extracting',

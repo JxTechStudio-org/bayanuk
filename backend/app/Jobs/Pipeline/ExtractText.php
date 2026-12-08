@@ -5,6 +5,7 @@ namespace App\Jobs\Pipeline;
 use App\Enums\DocumentStatus;
 use App\Enums\ExtractionMethod;
 use App\Models\Document;
+use App\Services\AI\Exceptions\AiBudgetReachedException;
 use App\Services\Extraction\ExtractedPage;
 use App\Services\Extraction\OcrExtractor;
 use App\Services\Extraction\PageCounter;
@@ -33,7 +34,16 @@ class ExtractText implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
-    public function __construct(public Document $document) {}
+    /**
+     * The interface language at upload, passed on to ClassifyDocument. Not promoted in the constructor,
+     * so a job queued before this property existed still runs.
+     */
+    public ?string $summaryLanguage = null;
+
+    public function __construct(public Document $document, ?string $summaryLanguage = null)
+    {
+        $this->summaryLanguage = $summaryLanguage;
+    }
 
     public function handle(
         ?PdfTextExtractor $pdfExtractor = null,
@@ -130,7 +140,10 @@ class ExtractText implements ShouldQueue
             if ($isScanned && ! $this->document->is_scanned) {
                 $this->document->update(['is_scanned' => true]);
             }
+        } catch (AiBudgetReachedException) {
+            $this->document->update(['status_detail' => 'ai_budget_reached']);
 
+            return;
         } catch (Throwable $e) {
             Log::error('ExtractText failed: '.$e->getMessage(), [
                 'document_id' => $this->document->id,
@@ -138,11 +151,16 @@ class ExtractText implements ShouldQueue
             ]);
 
             $this->markFailedAsUnreadable();
+
+            return;
         } finally {
             if (file_exists($tmpPath)) {
                 @unlink($tmpPath);
             }
         }
+
+        // Dispatch Step 3: ClassifyDocument
+        ClassifyDocument::dispatch($this->document, $this->summaryLanguage);
     }
 
     protected function markFailedAsUnreadable(): void

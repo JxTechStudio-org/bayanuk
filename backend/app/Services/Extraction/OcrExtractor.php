@@ -51,7 +51,11 @@ class OcrExtractor
                 );
             }
 
-            // Tier 2: Gemini Vision Fallback
+            // Tier 2: Gemini Vision Fallback, only when it is turned on (config/bayanuk.php, ai)
+            if (! config('bayanuk.ai.vision_fallback_enabled')) {
+                return new ExtractedPage($page, '', 0, null, true);
+            }
+
             // Before any AI call, check the daily AI budget ($2.00)
             if ($this->budgetGuard->isBudgetReached()) {
                 if ($document !== null) {

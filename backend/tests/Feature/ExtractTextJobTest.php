@@ -2,12 +2,14 @@
 
 use App\Enums\DocumentStatus;
 use App\Enums\ExtractionMethod;
+use App\Jobs\Pipeline\ClassifyDocument;
 use App\Jobs\Pipeline\ExtractText;
 use App\Models\Document;
 use App\Services\Extraction\ExtractedPage;
 use App\Services\Extraction\OcrExtractor;
 use App\Services\Extraction\PdfTextExtractor;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
@@ -15,6 +17,7 @@ uses(TestCase::class, RefreshDatabase::class);
 
 beforeEach(function () {
     Storage::fake('s3');
+    Queue::fake([ClassifyDocument::class]);
 });
 
 // Helper to create a minimal PDF
@@ -110,6 +113,8 @@ describe('ExtractText pipeline job', function () {
         expect($page2)->not->toBeNull()
             ->and($page2->extraction_method)->toBe(ExtractionMethod::TEXT_LAYER)
             ->and($page2->text)->toContain('[NATIONAL_ID]');
+
+        Queue::assertPushed(ClassifyDocument::class, fn ($job) => $job->document->id === $document->id);
     });
 
     it('falls back to OCR for scanned pages and sets is_scanned to true', function () {
