@@ -142,6 +142,24 @@ Measure accuracy on the golden set (`tests/Golden`) before every prompt or model
   docker compose --env-file backend/.env exec api php artisan bayanuk:eval --delay=15
 ```
 
+## Cost, Limits and Performance
+
+Every AI call writes a row in `usage_events` with its tokens, its cost and its `task` (`classify`, `extract`, `ocr`, `findings`, `embed`, `chat`). `analyses.cost_usd` holds the cost of one analysis and `chat_messages.cost_usd` the cost of one answer. See the cost per day and per task, and the average cost of an analysis and an answer:
+```bash
+  docker compose --env-file backend/.env exec api php artisan bayanuk:usage-report --days=7
+```
+
+Time one document through Horizon and the AI provider, from upload to result, with the cost of each task. It builds a made-up PDF (`--pages`, up to 30, and `--scanned` to send every page through OCR) and can time chat answers. It uses the daily budget, and Horizon must run the current code (`docker compose --env-file backend/.env restart horizon` after a change):
+```bash
+  docker compose --env-file backend/.env exec api php artisan bayanuk:benchmark --pages=10 --question="كم مدة فترة التجربة؟"
+  docker compose --env-file backend/.env exec api php artisan bayanuk:benchmark --pages=30 --scanned
+```
+
+- Rate limit: `BAYANUK_API_RATE_LIMIT_PER_MINUTE` requests per minute (60) for each IP, each guest token and each user, then `429 too_many_requests`.
+- Scanned pages are read by Tesseract `BAYANUK_OCR_PARALLEL_PAGES` at a time (4). One page uses about one CPU core. 30 scanned pages take about 75 seconds locally.
+- Every pipeline job has a timeout below `retry_after` (`config/queue.php`) and a number of tries. When the last try fails, the document ends as `failed`: it never stays in progress.
+- Failed jobs stay 7 days in Horizon (`/horizon`). Outside local, only signed-in users whose email is in `BAYANUK_HORIZON_ADMIN_EMAILS` can open it.
+
 ## Code Quality & Testing
 
 The bayanuk_test database is created automatically when PostgreSQL initializes a new data volume. If it does not exist, create it manually:

@@ -34,6 +34,20 @@ class ExtractText implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
+    /** Pages are saved with updateOrCreate, so running the step again is safe. */
+    public int $tries = 2;
+
+    /**
+     * 30 scanned pages take about one minute of OCR (bayanuk.ocr.parallel_pages). Must stay below
+     * retry_after in config/queue.php.
+     */
+    public int $timeout = 240;
+
+    public bool $failOnTimeout = true;
+
+    /** The document was deleted while the job waited. */
+    public bool $deleteWhenMissingModels = true;
+
     /**
      * The interface language at upload, passed on to ClassifyDocument. Not promoted in the constructor,
      * so a job queued before this property existed still runs.
@@ -99,23 +113,25 @@ class ExtractText implements ShouldQueue
             $hasAnyReadableText = false;
 
             for ($page = 1; $page <= $totalPages; $page++) {
-                $extractedPage = $pdfExtractor->extractPage($tmpPath, $page);
+                $extractedPages[$page] = $pdfExtractor->extractPage($tmpPath, $page);
+            }
 
-                if ($extractedPage->needsOcr) {
-                    $extractedPage = $ocrExtractor->extractPage($tmpPath, $page, $this->document);
+            // The pages without a text layer are read by OCR, several at a time.
+            $scannedPages = array_keys(array_filter($extractedPages, fn (ExtractedPage $page): bool => $page->needsOcr));
+            if ($scannedPages !== []) {
+                $extractedPages = array_replace($extractedPages, $ocrExtractor->extractPages($tmpPath, $scannedPages, $this->document));
 
-                    // If daily AI budget was reached during Gemini Vision fallback, pause processing
-                    $this->document->refresh();
-                    if ($this->document->status_detail === 'ai_budget_reached') {
-                        return;
-                    }
+                // If daily AI budget was reached during Gemini Vision fallback, pause processing
+                $this->document->refresh();
+                if ($this->document->status_detail === 'ai_budget_reached') {
+                    return;
                 }
+            }
 
+            foreach ($extractedPages as $extractedPage) {
                 if ($extractedPage->charCount > 0 && trim($extractedPage->text) !== '') {
                     $hasAnyReadableText = true;
                 }
-
-                $extractedPages[$page] = $extractedPage;
             }
 
             // If no readable text could be extracted across all pages, mark as failed
@@ -163,11 +179,23 @@ class ExtractText implements ShouldQueue
         ClassifyDocument::dispatch($this->document, $this->summaryLanguage);
     }
 
+    /**
+     * Called by the queue after the last try, or on a timeout. Without it, the document would stay
+     * at "extracting" for ever.
+     */
+    public function failed(?Throwable $e): void
+    {
+        Log::error('ExtractText failed', ['document_id' => $this->document->id, 'exception' => $e === null ? null : $e::class]);
+
+        $this->markFailedAsUnreadable();
+    }
+
     protected function markFailedAsUnreadable(): void
     {
         $this->document->update([
             'status' => DocumentStatus::FAILED,
             'status_detail' => 'file_unreadable',
+            'processing_finished_at' => now(),
         ]);
     }
 }

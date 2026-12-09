@@ -64,9 +64,9 @@ interface AIService
     public function embed(Document $document, array $texts, bool $isQuestion = false): EmbeddingResult;
 
     /**
-     * Read the text of a page image when local OCR fails.
+     * Read the text of a page image when local OCR fails. The cost is saved for the document, when given.
      *
      * @throws AiBudgetReachedException|AiUnavailableException|AiRequestException|InvalidAiOutputException
      */
-    public function ocrFallback(string $imagePath): string;
+    public function ocrFallback(string $imagePath, ?Document $document = null): string;
 }

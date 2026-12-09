@@ -43,7 +43,7 @@ function addChunk(Document $document, int $page, string $content, array $vector,
 
 function embedded(array $vector): EmbeddingResult
 {
-    return new EmbeddingResult([$vector], 10);
+    return new EmbeddingResult([$vector], 10, 0.00001);
 }
 
 function noticeAnswer(array $changes = []): AIResult
@@ -51,7 +51,7 @@ function noticeAnswer(array $changes = []): AIResult
     return new AIResult($changes + [
         'type' => 'answer', 'answer' => 'عليك إشعار الشركة قبل 30 يومًا.',
         'citations' => [['page' => 7, 'quote' => 'إشعار الشركة قبل 30 يوماً']],
-    ], 500, 60);
+    ], 500, 60, 0.0006);
 }
 
 it('answers with a citation and keeps the history', function () {
@@ -72,6 +72,8 @@ it('answers with a citation and keeps the history', function () {
 
     $message = ChatMessage::where('role', 'assistant')->sole();
     expect($message->input_tokens)->toBe(510)
+        // The question's embedding and the answer call.
+        ->and((float) $message->cost_usd)->toBe(0.00061)
         ->and($message->citations[0]['chunk_id'])->toBe($this->document->chunks()->sole()->id);
 });
 

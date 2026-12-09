@@ -7,6 +7,7 @@ use Illuminate\Auth\AuthenticationException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Request;
 use Illuminate\Session\TokenMismatchException;
 use Illuminate\Validation\ValidationException;
@@ -47,6 +48,12 @@ return Application::configure(basePath: dirname(__DIR__))
                     'message' => $message ?? __("messages.{$code}"),
                 ],
             ], $status);
+
+            // An exception that already holds its response, such as the 429 of a rate limit, keeps it.
+            // Without this, it became a 500 server_error below.
+            if ($e instanceof HttpResponseException) {
+                return $e->getResponse();
+            }
 
             // 1. Errors raised on purpose by the application carry their own code and status.
             if ($e instanceof ApiException) {
