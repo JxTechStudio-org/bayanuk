@@ -10,6 +10,22 @@ return [
     | Limits for document uploads based on Bayanuk MVP requirements.
     |
     */
+    // Requests per minute for each IP, each guest token and each user (Technical Plan section 8).
+    // Above it, the API answers 429 too_many_requests.
+    'api_rate_limit_per_minute' => (int) env('BAYANUK_API_RATE_LIMIT_PER_MINUTE', 60),
+
+    // Who may open the Horizon dashboard outside local, to see failed jobs: signed-in users with
+    // one of these emails, separated by commas.
+    'horizon_admin_emails' => array_values(array_filter(array_map(
+        fn (string $email): string => strtolower(trim($email)),
+        explode(',', (string) env('BAYANUK_HORIZON_ADMIN_EMAILS', '')),
+    ))),
+
+    // Scanned pages are read by Tesseract this many at a time. One page uses about one CPU core.
+    'ocr' => [
+        'parallel_pages' => (int) env('BAYANUK_OCR_PARALLEL_PAGES', 4),
+    ],
+
     'limits' => [
         'max_file_size_mb' => (int) env('BAYANUK_MAX_FILE_SIZE_MB', 10),
         'max_pages' => (int) env('BAYANUK_MAX_PAGES', 30),

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\AiTask;
 use Illuminate\Database\Eloquent\Model;
 
 class UsageEvent extends Model
@@ -13,6 +14,7 @@ class UsageEvent extends Model
         'guest_token_hash',
         'ip_hash',
         'event',
+        'task',
         'input_tokens',
         'output_tokens',
         'cost_usd',
@@ -20,6 +22,7 @@ class UsageEvent extends Model
     ];
 
     protected $casts = [
+        'task' => AiTask::class,
         'input_tokens' => 'integer',
         'output_tokens' => 'integer',
         'cost_usd' => 'decimal:5',
