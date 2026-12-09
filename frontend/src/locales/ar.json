@@ -207,7 +207,12 @@
       "no": "لا",
       "fixed_term": "محدد المدة",
       "indefinite": "غير محدد المدة",
-      "monthly": "شهري"
+      "specific_task": "لعمل معين",
+      "monthly": "شهري",
+      "biweekly": "كل أسبوعين",
+      "weekly": "أسبوعي",
+      "daily": "يومي",
+      "other": "أخرى"
     },
     "termsTitle": "البنود الأساسية",
     "groups": {
