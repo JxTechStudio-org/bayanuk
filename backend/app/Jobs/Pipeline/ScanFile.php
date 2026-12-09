@@ -129,6 +129,12 @@ class ScanFile implements ShouldQueue
      */
     public function failed(?Throwable $e): void
     {
+        // On the sync queue a later step runs inside this one, and its failure ends here too.
+        // That step has already saved its own reason.
+        if ($this->document->refresh()->status !== DocumentStatus::SCANNING) {
+            return;
+        }
+
         Log::error('ScanFile failed', ['document_id' => $this->document->id, 'exception' => $e === null ? null : $e::class]);
 
         $this->document->update([

@@ -35,3 +35,11 @@ it('never leaves a document waiting when the first steps time out', function (st
     'scan' => [ScanFile::class, DocumentStatus::SCANNING],
     'extraction' => [ExtractText::class, DocumentStatus::EXTRACTING],
 ]);
+
+it('keeps the reason of a later step that failed inside the first steps on the sync queue', function (string $job) {
+    $document = Document::factory()->create(['status' => DocumentStatus::FAILED, 'status_detail' => 'analysis_failed']);
+
+    (new $job($document))->failed(new RuntimeException('ClassifyDocument failed'));
+
+    expect($document->refresh()->status_detail)->toBe('analysis_failed');
+})->with([ScanFile::class, ExtractText::class]);
