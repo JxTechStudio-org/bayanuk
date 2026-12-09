@@ -29,7 +29,10 @@ class QuoteVerifier
         return preg_match($pattern, $this->simplify($pageText)) === 1;
     }
 
-    private function simplify(string $text): string
+    /**
+     * The text without the differences listed above.
+     */
+    public function simplify(string $text): string
     {
         $text = $this->normalizer->stripInvisibleFormatting($text);
         $text = $this->normalizer->normalizeNumerals($text);

@@ -131,11 +131,7 @@ abstract class AiPipelineJob implements ShouldQueue
         for ($attempt = 1; ; $attempt++) {
             try {
                 $result = $call();
-                $analysis->update([
-                    'input_tokens' => $analysis->input_tokens + $result->inputTokens,
-                    'output_tokens' => $analysis->output_tokens + $result->outputTokens,
-                    'cost_usd' => (float) $analysis->cost_usd + $result->costUsd,
-                ]);
+                $this->addUsage($analysis, $result->inputTokens, $result->outputTokens, $result->costUsd);
 
                 return $validate($result->data);
             } catch (InvalidAiOutputException $e) {
@@ -144,6 +140,18 @@ abstract class AiPipelineJob implements ShouldQueue
                 }
             }
         }
+    }
+
+    /**
+     * Added in the database, because DetectFindings and IndexChunks write to the same analysis at the same time.
+     */
+    protected function addUsage(Analysis $analysis, int $inputTokens, int $outputTokens, float $costUsd): void
+    {
+        Analysis::query()->whereKey($analysis->id)->incrementEach([
+            'input_tokens' => $inputTokens,
+            'output_tokens' => $outputTokens,
+            'cost_usd' => $costUsd,
+        ]);
     }
 
     /**
@@ -190,7 +198,7 @@ abstract class AiPipelineJob implements ShouldQueue
             ->refresh();
     }
 
-    private function openAnalysis(): ?Analysis
+    protected function openAnalysis(): ?Analysis
     {
         return $this->document->analyses()
             ->whereIn('status', [AnalysisStatus::PENDING, AnalysisStatus::RUNNING])

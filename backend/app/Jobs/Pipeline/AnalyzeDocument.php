@@ -2,11 +2,7 @@
 
 namespace App\Jobs\Pipeline;
 
-use App\Enums\AnalysisStatus;
 use App\Enums\DocumentStatus;
-use App\Enums\FindingCategory;
-use App\Enums\FindingSeverity;
-use App\Enums\FindingSource;
 use App\Models\Analysis;
 use App\Services\AI\AIService;
 use App\Services\Analysis\ExtractionResult;
@@ -18,11 +14,8 @@ use Illuminate\Support\Facades\DB;
 /**
  * Step 4 in the document processing pipeline (Technical Plan section 5).
  *
- * The only step that sends the full text. Saves the verified terms and the summary.
- * A stated total that does not match its parts becomes a finding; the total is never corrected.
- *
- * DetectFindings and IndexChunks (steps 5 and 6) are not built yet, so this step marks the
- * document ready. When they are, they start here and the last one marks it ready.
+ * The only step that sends the full text. Saves the verified terms and the summary, then starts
+ * DetectFindings and IndexChunks. The analysis stays running, and hidden, until both are done.
  */
 class AnalyzeDocument extends AiPipelineJob
 {
@@ -49,25 +42,19 @@ class AnalyzeDocument extends AiPipelineJob
             fn (array $data) => $validator->validate($data, $pages),
         );
 
-        DB::transaction(function () use ($analysis, $result, $language, $startedAt) {
+        DB::transaction(function () use ($analysis, $result, $startedAt) {
             $this->saveTerms($analysis, $result);
-            if ($result->hasSalaryMismatch()) {
-                $this->saveSalaryMismatch($analysis, $result, $language);
-            }
 
             $analysis->update([
-                'status' => AnalysisStatus::SUCCEEDED,
                 'result' => $this->resultJson($result),
                 'summary' => $result->summary,
                 'duration_ms' => intdiv(hrtime(true) - $startedAt, 1_000_000),
             ]);
 
-            $this->document->update([
-                'status' => DocumentStatus::READY,
-                'status_detail' => null,
-                'processing_finished_at' => now(),
-            ]);
+            $this->document->update(['status' => DocumentStatus::INDEXING]);
         });
+
+        FinishingSteps::start($this->document);
     }
 
     /**
@@ -89,27 +76,6 @@ class AnalyzeDocument extends AiPipelineJob
                 'source_quote' => $term['quote'] ?? null,
             ]);
         }
-    }
-
-    private function saveSalaryMismatch(Analysis $analysis, ExtractionResult $result, string $language): void
-    {
-        $total = $result->terms['compensation.total_monthly'];
-        $format = fn (?float $amount): string => str_replace('.00', '', number_format((float) $amount, 2));
-
-        $analysis->findings()->create([
-            'category' => FindingCategory::SALARY_MISMATCH,
-            'severity' => FindingSeverity::HIGH,
-            'source' => FindingSource::RULE,
-            'rule_id' => 'salary_mismatch',
-            'title' => __('findings.salary_mismatch.title', [], $language),
-            'explanation' => __('findings.salary_mismatch.explanation', [
-                'computed' => $format($result->computedTotal()),
-                'stated' => $format($result->amount('compensation.total_monthly')),
-            ], $language),
-            'page_number' => $total['page'],
-            'source_quote' => $total['quote'],
-            'sort_order' => 0,
-        ]);
     }
 
     /**

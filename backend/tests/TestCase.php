@@ -21,6 +21,7 @@ abstract class TestCase extends BaseTestCase
 
         // Tests never reach a real AI provider, also when backend/.env has a real key.
         config(['prism.providers.gemini.api_key' => 'test-key', 'prism.providers.gemini.url' => 'http://ai.invalid']);
+        config(['services.voyage.key' => 'test-key', 'prism.providers.voyageai.url' => 'http://ai.invalid']);
 
         // Use the small hand-written test word list so ligature repair never depends on an installed list.
         config(['bayanuk.extraction.wordlist_path' => base_path('tests/Fixtures/arabic_wordlist_test.tsv')]);

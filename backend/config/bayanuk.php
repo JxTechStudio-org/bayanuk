@@ -67,13 +67,23 @@ return [
         'thinking_level' => 'low',
         'max_output_tokens' => 16000,
         'request_timeout' => 90,
+        'chat_timeout' => 25,
         'classify_pages' => 3,
 
         // Sends the image of a page Tesseract cannot read to the AI provider. Personal identifiers
         // cannot be masked inside an image, so this stays off until it is approved.
         'vision_fallback_enabled' => (bool) env('BAYANUK_VISION_FALLBACK_ENABLED', false),
 
+        // Embeddings for the chat search. The key is services.voyage.key (VOYAGE_API_KEY). The size is
+        // the size of document_chunks.embedding.
+        'embedding_provider' => 'voyageai',
+        'embedding_model' => env('VOYAGE_MODEL', 'voyage-4'),
+        'embedding_dimensions' => 1024,
+
         'prices' => [
+            'voyage-4' => [
+                ['from' => '2026-01-01', 'input' => 0.06, 'output' => 0.0],
+            ],
             'gemini-3.8-flash' => [
                 ['from' => '2026-01-01', 'input' => 0.75, 'output' => 3.75],
                 ['from' => '2027-01-01', 'input' => 1.50, 'output' => 7.50],
@@ -105,6 +115,10 @@ return [
     'chat' => [
         'guest_max_questions' => (int) env('BAYANUK_GUEST_MAX_QUESTIONS', 3),
         'user_max_questions' => (int) env('BAYANUK_USER_MAX_QUESTIONS', 20),
+
+        // When the closest chunk is less similar than this (0 to 1), the answer is "not found" without
+        // calling the model. A starting value: measure it with real questions before launch.
+        'min_similarity' => (float) env('BAYANUK_CHAT_MIN_SIMILARITY', 0.3),
     ],
 
     /*

@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\V1\AnalysisFeedbackController;
 use App\Http\Controllers\Api\V1\AuthController;
+use App\Http\Controllers\Api\V1\ChatController;
 use App\Http\Controllers\Api\V1\DocumentController;
 use App\Http\Controllers\Api\V1\GuestTokenController;
 use App\Http\Controllers\Api\V1\MagicLinkController;
@@ -33,6 +34,10 @@ Route::prefix('v1')->group(function () {
         Route::get('/documents/{id}/file', [DocumentController::class, 'file'])->whereUuid('id');
         Route::get('/documents/{id}', [DocumentController::class, 'show'])->whereUuid('id');
         Route::delete('/documents/{id}', [DocumentController::class, 'destroy'])->whereUuid('id');
+
+        // Ask Your Document (Integration Contract Sections 8 and 14)
+        Route::get('/documents/{id}/chat', [ChatController::class, 'show'])->whereUuid('id');
+        Route::post('/documents/{id}/chat', [ChatController::class, 'store'])->whereUuid('id');
 
         // Result Feedback (Integration Contract Section 13)
         Route::post('/analyses/{id}/feedback', [AnalysisFeedbackController::class, 'store'])->whereUuid('id');

@@ -6,6 +6,7 @@ use App\Enums\DocumentStatus;
 use App\Jobs\Pipeline\AnalyzeDocument;
 use App\Jobs\Pipeline\ClassifyDocument;
 use App\Jobs\Pipeline\ExtractText;
+use App\Jobs\Pipeline\FinishingSteps;
 use App\Models\Document;
 use App\Services\AI\BudgetGuard;
 use Illuminate\Console\Command;
@@ -63,14 +64,15 @@ class ResumePausedDocuments extends Command
 
         foreach ($pausedDocuments as $document) {
             // Re-dispatch the step the document paused in
-            $job = match ($document->status) {
-                DocumentStatus::EXTRACTING => ExtractText::class,
-                DocumentStatus::CLASSIFYING => ClassifyDocument::class,
-                DocumentStatus::ANALYZING => AnalyzeDocument::class,
+            $resume = match ($document->status) {
+                DocumentStatus::EXTRACTING => ExtractText::dispatch(...),
+                DocumentStatus::CLASSIFYING => ClassifyDocument::dispatch(...),
+                DocumentStatus::ANALYZING => AnalyzeDocument::dispatch(...),
+                DocumentStatus::INDEXING => FinishingSteps::start(...),
                 default => null,
             };
 
-            if ($job !== null) {
+            if ($resume !== null) {
                 // Clear the paused reason only when re-dispatching
                 $document->update([
                     'status_detail' => null,
@@ -78,7 +80,7 @@ class ResumePausedDocuments extends Command
 
                 // Summary language: kept in the analysis once ClassifyDocument has started. A document paused
                 // before that (in ExtractText) has none saved, so it gets the user's locale, else 'ar'.
-                $job::dispatch($document);
+                $resume($document);
                 $resumedCount++;
 
                 Log::info("Resumed document {$document->id} from ai_budget_reached pause", [
