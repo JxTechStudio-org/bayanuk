@@ -48,17 +48,6 @@ final readonly class ExtractionResult
         return round($total, 2);
     }
 
-    /**
-     * True when the parts do not add up to the total the document states. A difference under 1 is rounding.
-     */
-    public function hasSalaryMismatch(): bool
-    {
-        $stated = $this->amount('compensation.total_monthly');
-        $computed = $this->computedTotal();
-
-        return $stated !== null && $computed !== null && abs($stated - $computed) >= 1;
-    }
-
     public function amount(string $key): ?float
     {
         $value = $this->terms[$key]['value'] ?? null;

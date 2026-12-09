@@ -119,7 +119,7 @@ test('it does not clear status_detail for paused documents with a status no job 
         'file_size' => 1024,
         'sha256' => hash('sha256', 'future'),
         'storage_key' => 'documents/future.pdf',
-        'status' => DocumentStatus::INDEXING,
+        'status' => DocumentStatus::SCANNING,
         'status_detail' => 'ai_budget_reached',
         'expires_at' => now()->addHours(24),
     ]);
@@ -133,9 +133,9 @@ test('it does not clear status_detail for paused documents with a status no job 
 
     $nonExtractingDoc->refresh();
 
-    // Must remain paused because the indexing step is not built yet
+    // ScanFile makes no AI call, so it never pauses a document
     expect($nonExtractingDoc->status_detail)->toBe('ai_budget_reached')
-        ->and($nonExtractingDoc->status)->toBe(DocumentStatus::INDEXING);
+        ->and($nonExtractingDoc->status)->toBe(DocumentStatus::SCANNING);
 
     Queue::assertNothingPushed();
 });

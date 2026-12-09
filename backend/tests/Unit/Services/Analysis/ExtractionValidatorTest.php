@@ -79,23 +79,20 @@ it('accepts a total that matches its parts', function () {
     $result = validateExtraction(['terms' => salaryTerms(), 'allowances' => [FOOD]]);
 
     expect($result->computedTotal())->toBe(10800.0)
-        ->and($result->hasSalaryMismatch())->toBeFalse()
         ->and($result->terms[TermCatalog::OTHER_ALLOWANCES]['value'])->toBe('بدل طعام: 300 SAR');
 });
 
-it('reports a total that does not match its parts and keeps the stated total', function () {
+it('computes the total from its parts and keeps the stated total', function () {
     $result = validateExtraction(['terms' => salaryTerms()]);
 
-    expect($result->hasSalaryMismatch())->toBeTrue()
-        ->and($result->computedTotal())->toBe(10500.0)
+    expect($result->computedTotal())->toBe(10500.0)
         ->and($result->amount('compensation.total_monthly'))->toBe(10800.0);
 });
 
 it('does not judge the total when a part is unknown', function (array $data) {
     $result = validateExtraction($data);
 
-    expect($result->computedTotal())->toBeNull()
-        ->and($result->hasSalaryMismatch())->toBeFalse();
+    expect($result->computedTotal())->toBeNull();
 })->with([
     'a part was thrown away' => [['terms' => [
         ...array_slice(salaryTerms(), 0, 1),
