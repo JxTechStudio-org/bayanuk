@@ -11,7 +11,9 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
+use Throwable;
 
 /**
  * Step 1 in the document processing pipeline (Technical Plan section 5).
@@ -23,6 +25,20 @@ use Illuminate\Support\Facades\Storage;
 class ScanFile implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
+
+    /** ClamAV or storage may be down for a moment. Running the step again is safe. */
+    public int $tries = 3;
+
+    /** A 10 MB file is scanned in a few seconds. Must stay below retry_after in config/queue.php. */
+    public int $timeout = 120;
+
+    public bool $failOnTimeout = true;
+
+    /** The document was deleted while the job waited. */
+    public bool $deleteWhenMissingModels = true;
+
+    /** @var list<int> */
+    public array $backoff = [10, 30];
 
     /**
      * The interface language at upload, passed on to ClassifyDocument. Not promoted in the constructor,
@@ -105,5 +121,26 @@ class ScanFile implements ShouldQueue
                 @unlink($tmpPath);
             }
         }
+    }
+
+    /**
+     * Called by the queue after the last try, or on a timeout. Without it, the document would stay
+     * at "scanning" for ever. The contract has no other code for a file that could not be checked.
+     */
+    public function failed(?Throwable $e): void
+    {
+        // On the sync queue a later step runs inside this one, and its failure ends here too.
+        // That step has already saved its own reason.
+        if ($this->document->refresh()->status !== DocumentStatus::SCANNING) {
+            return;
+        }
+
+        Log::error('ScanFile failed', ['document_id' => $this->document->id, 'exception' => $e === null ? null : $e::class]);
+
+        $this->document->update([
+            'status' => DocumentStatus::FAILED,
+            'status_detail' => 'file_unreadable',
+            'processing_finished_at' => now(),
+        ]);
     }
 }

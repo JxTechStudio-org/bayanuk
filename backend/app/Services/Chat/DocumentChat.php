@@ -91,16 +91,18 @@ class DocumentChat
 
         $inputTokens = $embedding->tokens;
         $outputTokens = 0;
+        $cost = $embedding->costUsd;
         if ($chunks === []) {
             $answer = $this->fixedAnswer('not_found', $question);
         } else {
             $result = $this->ai->answer($document, $question, $chunks);
             $inputTokens += $result->inputTokens;
             $outputTokens = $result->outputTokens;
+            $cost += $result->costUsd;
             $answer = $this->validate($result->data, $chunks, $question);
         }
 
-        return DB::transaction(function () use ($session, $question, $answer, $inputTokens, $outputTokens): ChatMessage {
+        return DB::transaction(function () use ($session, $question, $answer, $inputTokens, $outputTokens, $cost): ChatMessage {
             $session->messages()->create(['role' => 'user', 'content' => $question, 'citations' => []]);
 
             return $session->messages()->create([
@@ -108,6 +110,7 @@ class DocumentChat
                 ...$answer,
                 'input_tokens' => $inputTokens,
                 'output_tokens' => $outputTokens,
+                'cost_usd' => $cost,
             ]);
         });
     }

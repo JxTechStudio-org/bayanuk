@@ -194,3 +194,45 @@ describe('Tier 2: AI Budget Guard before Gemini Vision OCR fallback', function (
             ->and($result->extractionMethod)->toBeNull();
     });
 });
+
+describe('Many scanned pages', function () {
+    it('reads several real scanned pages at the same time and keeps them in order', function () {
+        config(['bayanuk.ai.vision_fallback_enabled' => false, 'bayanuk.ocr.parallel_pages' => 2]);
+        $scanned = base_path('tests/Fixtures/sample_contract_scanned.pdf');
+        $pdf = tempnam(sys_get_temp_dir(), 'scanned3_').'.pdf';
+        exec('pdfunite '.implode(' ', array_fill(0, 3, escapeshellarg($scanned))).' '.escapeshellarg($pdf).' 2>/dev/null');
+
+        $pages = (new OcrExtractor)->extractPages($pdf, [1, 2, 3]);
+        $single = (new OcrExtractor)->extractPage($scanned, 1);
+        @unlink($pdf);
+
+        expect(array_keys($pages))->toBe([1, 2, 3])
+            ->and($single->extractionMethod)->toBe(ExtractionMethod::OCR);
+        foreach ($pages as $number => $page) {
+            // The same page read alone or with others gives the same text.
+            expect($page->pageNumber)->toBe($number)
+                ->and($page->extractionMethod)->toBe(ExtractionMethod::OCR)
+                ->and($page->text)->toBe($single->text);
+        }
+    });
+
+    it('stops calling the vision fallback once the budget pauses the document', function () {
+        $document = Document::factory()->create();
+        $ai = Mockery::mock(AIService::class);
+        $ai->shouldReceive('ocrFallback')->once()->andReturnUsing(function () use ($document) {
+            $document->update(['status_detail' => 'ai_budget_reached']);
+
+            return '';
+        });
+
+        $ocrExtractor = new class(new ArabicTextChecker, new TextNormalizer, new PiiMasker, new BudgetGuard, $ai) extends OcrExtractor
+        {
+            protected function readImagesAtOnce(string $pdfPath, array $pages): array
+            {
+                return array_combine($pages, array_map(fn () => [tempnam(sys_get_temp_dir(), 'img_'), ''], $pages));
+            }
+        };
+
+        expect($ocrExtractor->extractPages('/fake/file.pdf', [1, 2, 3], $document))->toHaveCount(1);
+    });
+});

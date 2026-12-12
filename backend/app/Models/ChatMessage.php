@@ -23,6 +23,7 @@ class ChatMessage extends Model
         'answer_found',
         'input_tokens',
         'output_tokens',
+        'cost_usd',
     ];
 
     protected $casts = [
@@ -30,6 +31,7 @@ class ChatMessage extends Model
         'answer_found' => 'boolean',
         'input_tokens' => 'integer',
         'output_tokens' => 'integer',
+        'cost_usd' => 'decimal:5',
     ];
 
     /**
