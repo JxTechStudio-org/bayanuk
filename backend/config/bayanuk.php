@@ -117,8 +117,10 @@ return [
         'user_max_questions' => (int) env('BAYANUK_USER_MAX_QUESTIONS', 20),
 
         // When the closest chunk is less similar than this (0 to 1), the answer is "not found" without
-        // calling the model. A starting value: measure it with real questions before launch.
-        'min_similarity' => (float) env('BAYANUK_CHAT_MIN_SIMILARITY', 0.3),
+        // calling the model. Kept low on purpose: with voyage-4, Arabic questions about an English contract
+        // scored as low as 0.20 when the answer was there, and unrelated questions scored 0.07 to 0.23. The model and the
+        // quote check answer "not found" for what passes.
+        'min_similarity' => (float) env('BAYANUK_CHAT_MIN_SIMILARITY', 0.15),
     ],
 
     /*
