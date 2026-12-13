@@ -14,6 +14,10 @@ return [
     // Above it, the API answers 429 too_many_requests.
     'api_rate_limit_per_minute' => (int) env('BAYANUK_API_RATE_LIMIT_PER_MINUTE', 60),
 
+    // Status polls per minute for each document and requester, counted apart from the limit above
+    // (the processing page polls every 2 seconds). One IP may poll five times this in all.
+    'status_rate_limit_per_minute' => (int) env('BAYANUK_STATUS_RATE_LIMIT_PER_MINUTE', 60),
+
     // Who may open the Horizon dashboard outside local, to see failed jobs: signed-in users with
     // one of these emails, separated by commas.
     'horizon_admin_emails' => array_values(array_filter(array_map(

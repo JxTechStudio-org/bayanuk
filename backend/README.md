@@ -156,6 +156,7 @@ Time one document through Horizon and the AI provider, from upload to result, wi
 ```
 
 - Rate limit: `BAYANUK_API_RATE_LIMIT_PER_MINUTE` requests per minute (60) for each IP, each guest token and each user, then `429 too_many_requests`.
+- Status polls (`GET /documents/{id}/status`) do not count toward that limit. They have their own: `BAYANUK_STATUS_RATE_LIMIT_PER_MINUTE` (60) for each document and requester, and five times that for one IP. The processing page polls every 2 seconds, 30 a minute for each open document.
 - Scanned pages are read by Tesseract `BAYANUK_OCR_PARALLEL_PAGES` at a time (4). One page uses about one CPU core. 30 scanned pages take about 75 seconds locally.
 - Every pipeline job has a timeout below `retry_after` (`config/queue.php`) and a number of tries. When the last try fails, the document ends as `failed`: it never stays in progress.
 - Failed jobs stay 7 days in Horizon (`/horizon`). Outside local, only signed-in users whose email is in `BAYANUK_HORIZON_ADMIN_EMAILS` can open it.
