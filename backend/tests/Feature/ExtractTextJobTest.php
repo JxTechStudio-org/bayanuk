@@ -2,12 +2,14 @@
 
 use App\Enums\DocumentStatus;
 use App\Enums\ExtractionMethod;
+use App\Jobs\Pipeline\ClassifyDocument;
 use App\Jobs\Pipeline\ExtractText;
 use App\Models\Document;
 use App\Services\Extraction\ExtractedPage;
 use App\Services\Extraction\OcrExtractor;
 use App\Services\Extraction\PdfTextExtractor;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
@@ -15,6 +17,7 @@ uses(TestCase::class, RefreshDatabase::class);
 
 beforeEach(function () {
     Storage::fake('s3');
+    Queue::fake([ClassifyDocument::class]);
 });
 
 // Helper to create a minimal PDF
@@ -110,6 +113,8 @@ describe('ExtractText pipeline job', function () {
         expect($page2)->not->toBeNull()
             ->and($page2->extraction_method)->toBe(ExtractionMethod::TEXT_LAYER)
             ->and($page2->text)->toContain('[NATIONAL_ID]');
+
+        Queue::assertPushed(ClassifyDocument::class, fn ($job) => $job->document->id === $document->id);
     });
 
     it('falls back to OCR for scanned pages and sets is_scanned to true', function () {
@@ -142,19 +147,19 @@ describe('ExtractText pipeline job', function () {
             ));
 
         $mockOcrExtractor = Mockery::mock(OcrExtractor::class);
-        $mockOcrExtractor->shouldReceive('extractPage')
-            ->with(Mockery::any(), 1, Mockery::any())
+        $mockOcrExtractor->shouldReceive('extractPages')
+            ->with(Mockery::any(), [1], Mockery::any())
             ->once()
-            ->andReturnUsing(function ($path, $page, $doc) {
+            ->andReturnUsing(function ($path, $pages, $doc) {
                 $doc->update(['is_scanned' => true]);
 
-                return new ExtractedPage(
+                return [1 => new ExtractedPage(
                     pageNumber: 1,
                     text: 'نص مستخرج عبر التعرف الضوئي على الحروف من صفحة ممسوحة ضوئيا',
                     charCount: 57,
                     extractionMethod: ExtractionMethod::OCR,
                     needsOcr: false,
-                );
+                )];
             });
 
         $realPdfExtractor = new PdfTextExtractor;
@@ -209,19 +214,19 @@ describe('ExtractText pipeline job', function () {
 
         // Mock OcrExtractor to simulate budget guard pause
         $mockOcrExtractor = Mockery::mock(OcrExtractor::class);
-        $mockOcrExtractor->shouldReceive('extractPage')
-            ->with(Mockery::any(), 1, Mockery::any())
+        $mockOcrExtractor->shouldReceive('extractPages')
+            ->with(Mockery::any(), [1], Mockery::any())
             ->once()
-            ->andReturnUsing(function ($path, $page, $doc) {
+            ->andReturnUsing(function ($path, $pages, $doc) {
                 $doc->update(['status_detail' => 'ai_budget_reached']);
 
-                return new ExtractedPage(
+                return [1 => new ExtractedPage(
                     pageNumber: 1,
                     text: '',
                     charCount: 0,
                     extractionMethod: null,
                     needsOcr: true,
-                );
+                )];
             });
 
         // saveAllPages must NOT be called when paused
@@ -267,16 +272,16 @@ describe('ExtractText pipeline job', function () {
             ));
 
         $mockOcrExtractor = Mockery::mock(OcrExtractor::class);
-        $mockOcrExtractor->shouldReceive('extractPage')
-            ->with(Mockery::any(), 1, Mockery::any())
+        $mockOcrExtractor->shouldReceive('extractPages')
+            ->with(Mockery::any(), [1], Mockery::any())
             ->once()
-            ->andReturn(new ExtractedPage(
+            ->andReturn([1 => new ExtractedPage(
                 pageNumber: 1,
                 text: '',
                 charCount: 0,
                 extractionMethod: null,
                 needsOcr: true,
-            ));
+            )]);
 
         $mockPdfExtractor->shouldNotReceive('saveAllPages');
 

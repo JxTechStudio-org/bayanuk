@@ -1,0 +1,30 @@
+{
+    "file": "en-contract-indefinite.pdf",
+    "document_type": "employment_contract",
+    "language": "en",
+    "salary_mismatch": false,
+    "terms": {
+        "employer_name": "Blue Palm Logistics",
+        "job_title": "Operations Coordinator",
+        "contract.type": "indefinite",
+        "contract.start_date": "2027-01-15",
+        "contract.duration_months": null,
+        "probation_days": 90,
+        "probation_extension_allowed": "no",
+        "notice.employee_days": 60,
+        "notice.employer_days": 60,
+        "compensation.basic_salary": 12000,
+        "compensation.housing": null,
+        "compensation.transportation": 1000,
+        "compensation.other": "25%",
+        "compensation.total_monthly": null,
+        "compensation.pay_frequency": "monthly",
+        "working_time.hours_per_week": 40,
+        "annual_leave_days": 30,
+        "benefits.medical_insurance": "yes",
+        "benefits.tickets": "yes",
+        "exclusivity": "yes",
+        "non_compete.exists": null,
+        "termination.training_repayment": "repay"
+    }
+}

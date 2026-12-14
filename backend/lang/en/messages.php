@@ -11,6 +11,7 @@ return [
     'document_expired' => 'This document was deleted after its retention period.',
     'upload_limit_reached' => 'You have reached the daily upload limit.',
     'question_limit_reached' => 'You have reached the question limit for this document.',
+    'chat_unavailable' => 'Chat is not available for this document.',
     'ai_budget_reached' => 'Daily AI usage limit reached. Please try again after the budget resets.',
     'magic_link_limit_reached' => 'Too many sign-in link requests. Please try again later.',
     'too_many_requests' => 'Too many requests. Please wait a moment.',

@@ -1,0 +1,31 @@
+{
+    "file": "ar-contract-fixed-term.pdf",
+    "document_type": "employment_contract",
+    "language": "ar",
+    "salary_mismatch": false,
+    "terms": {
+        "employer_name": "الواحة للتجارة",
+        "job_title": "محاسب",
+        "contract.type": "fixed_term",
+        "contract.start_date": "2026-11-01",
+        "contract.duration_months": 12,
+        "probation_days": 90,
+        "probation_extension_allowed": "yes",
+        "notice.employee_days": 30,
+        "notice.employer_days": 60,
+        "compensation.basic_salary": 8000,
+        "compensation.housing": 2000,
+        "compensation.transportation": 500,
+        "compensation.total_monthly": 10500,
+        "compensation.pay_frequency": "monthly",
+        "working_time.hours_per_week": 48,
+        "annual_leave_days": 21,
+        "benefits.medical_insurance": "yes",
+        "benefits.tickets": null,
+        "non_compete.exists": "yes",
+        "non_compete.duration_months": 12,
+        "confidentiality": "yes",
+        "exclusivity": null,
+        "termination.training_repayment": null
+    }
+}

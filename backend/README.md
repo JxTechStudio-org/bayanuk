@@ -77,7 +77,9 @@ Everything runs with Docker Compose from the repository root: API (PHP-FPM), que
 
   - Production: Real mail credentials and API keys are injected securely via the Jenkins Pipeline variables at deployment time.
 
-   Google sign-in, and AI provider settings (`GOOGLE_*`, `GEMINI_API_KEY`, `VOYAGE_API_KEY`, `BAYANUK_DAILY_AI_BUDGET_USD`) can stay empty until those features are implemented.
+   **Gemini:** document analysis needs `GEMINI_API_KEY` (create one in Google AI Studio). Without it the app works, but every document ends as `failed` with `analysis_failed`. On a free key Google may use what is sent to improve its products, so use made-up contracts only. After changing the key, restart the worker: `docker compose --env-file backend/.env restart horizon`.
+
+   Google sign-in and Voyage settings (`GOOGLE_*`, `VOYAGE_API_KEY`) can stay empty until those features are implemented.
 
 3. **Start all Docker services (PostgreSQL, Redis, RustFS, ClamAV, API, Horizon, Scheduler):**
 ```bash
@@ -110,7 +112,54 @@ To stop all Docker services:
    ```bash
    docker compose --env-file backend/.env exec api php artisan migrate --seed
    ```
+
+7. **Install the Arabic word list (for PDF ligature repair):**
+```bash
+   docker compose --env-file backend/.env exec api php artisan wordlist:install "https://github.com/CAMeL-Lab/Camel_Arabic_Frequency_Lists/releases/download/v1.0/MSA_freq_lists.tsv.zip"
+```
+   *(Populates `storage/app/dictionary/arabic_wordlist.tsv` with 200,000 Arabic frequency words. See `resources/NOTICE-arabic-wordlist.md` for source and licensing).*
+
+   The list is optional. Ligature repair only runs on pages that show reversed lam-alif ligatures (`األول`, `اإلشعار`, `اآلخر`, `االلتزام`, `إال`, `خالل` or `هللا`). `ال`, `وال` and `فال` alone do not count, because they also appear in correct text (`تلتزم ال شركة`), and they are only turned into `لا`, `ولا` and `فلا` on a page with one of those markers. On those pages a short built-in list fixes the common words (`إلا`, `خلال`, `ولا`, `العلاوة`...) with or without the word list, and the word list repairs the rest. On other pages, a word that is in the list is never changed.
+
 **Note:** The local environment includes an Nginx container via --profile local which automatically proxies HTTP requests to the PHP-FPM API container.
+
+## Document Analysis
+
+After the text is extracted, `ClassifyDocument` reads the first pages and rejects anything that is not a job offer or an employment contract. `AnalyzeDocument` then extracts the terms and writes the summary. A value whose quote is not in its page is saved as "not found".
+
+Then two steps run in parallel, and the document becomes `ready` when both end, also when one of them fails:
+- `DetectFindings`: the rules in `app/Services/Findings/FindingRules.php` (thresholds in `config/bayanuk.php`), then an AI check for clauses the rules did not find. All texts are in `lang/{ar,en}/findings.php`.
+- `IndexChunks`: splits the pages into chunks and saves their `voyage-4` embeddings. It needs `VOYAGE_API_KEY`. Without it everything works except the chat (`chat_unavailable`).
+
+The chat answers "not found" without calling Gemini when no chunk is similar enough to the question (`BAYANUK_CHAT_MIN_SIMILARITY`, 0.15). It is low because Arabic questions about an English contract score low (0.20) even when the answer is there. It was measured on two short contracts: check it again with longer ones before launch.
+
+- Provider, model, prices and limits: `config/bayanuk.php`, `ai`. Every call goes through `app/Services/AI/AIService.php`, which checks the daily budget first.
+- Prompts: `resources/prompts/{version}/`. To change one, copy the folder to a new version and set `prompt_version`, so old analyses keep pointing to the prompt that made them.
+- `BAYANUK_VISION_FALLBACK_ENABLED` (off by default) sends pages Tesseract cannot read to Gemini as images. Personal identifiers cannot be masked in an image.
+
+Measure accuracy on the golden set (`tests/Golden`) before every prompt or model change. It calls the real AI and uses the daily budget:
+```bash
+  docker compose --env-file backend/.env exec api php artisan bayanuk:eval --delay=15
+```
+
+## Cost, Limits and Performance
+
+Every AI call writes a row in `usage_events` with its tokens, its cost and its `task` (`classify`, `extract`, `ocr`, `findings`, `embed`, `chat`). `analyses.cost_usd` holds the cost of one analysis and `chat_messages.cost_usd` the cost of one answer. See the cost per day and per task, and the average cost of an analysis and an answer:
+```bash
+  docker compose --env-file backend/.env exec api php artisan bayanuk:usage-report --days=7
+```
+
+Time one document through Horizon and the AI provider, from upload to result, with the cost of each task. It builds a made-up PDF (`--pages`, up to 30, and `--scanned` to send every page through OCR) and can time chat answers. It uses the daily budget, and Horizon must run the current code (`docker compose --env-file backend/.env restart horizon` after a change):
+```bash
+  docker compose --env-file backend/.env exec api php artisan bayanuk:benchmark --pages=10 --question="كم مدة فترة التجربة؟"
+  docker compose --env-file backend/.env exec api php artisan bayanuk:benchmark --pages=30 --scanned
+```
+
+- Rate limit: `BAYANUK_API_RATE_LIMIT_PER_MINUTE` requests per minute (60) for each IP, each guest token and each user, then `429 too_many_requests`.
+- Status polls (`GET /documents/{id}/status`) do not count toward that limit. They have their own: `BAYANUK_STATUS_RATE_LIMIT_PER_MINUTE` (60) for each document and requester, and five times that for one IP. The processing page polls every 2 seconds, 30 a minute for each open document.
+- Scanned pages are read by Tesseract `BAYANUK_OCR_PARALLEL_PAGES` at a time (4). One page uses about one CPU core. 30 scanned pages take about 75 seconds locally.
+- Every pipeline job has a timeout below `retry_after` (`config/queue.php`) and a number of tries. When the last try fails, the document ends as `failed`: it never stays in progress.
+- Failed jobs stay 7 days in Horizon (`/horizon`). Outside local, only signed-in users whose email is in `BAYANUK_HORIZON_ADMIN_EMAILS` can open it.
 
 ## Code Quality & Testing
 

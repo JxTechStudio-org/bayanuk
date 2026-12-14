@@ -65,6 +65,7 @@ class DocumentResource extends JsonResource
                     return $result;
                 })->values()->all(),
                 'findings' => $analysis->findings
+                    ->sortBy('sort_order')
                     ->sortByDesc(fn ($f) => match ($f->severity) {
                         FindingSeverity::HIGH => 3,
                         FindingSeverity::ATTENTION => 2,
