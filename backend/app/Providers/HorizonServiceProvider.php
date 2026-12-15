@@ -28,9 +28,7 @@ class HorizonServiceProvider extends HorizonApplicationServiceProvider
     protected function gate(): void
     {
         Gate::define('viewHorizon', function ($user = null) {
-            return in_array(optional($user)->email, [
-                //
-            ]);
+            return $user !== null && in_array(strtolower((string) $user->email), config('bayanuk.horizon_admin_emails'), true);
         });
     }
 }

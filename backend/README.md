@@ -131,7 +131,7 @@ Then two steps run in parallel, and the document becomes `ready` when both end, 
 - `DetectFindings`: the rules in `app/Services/Findings/FindingRules.php` (thresholds in `config/bayanuk.php`), then an AI check for clauses the rules did not find. All texts are in `lang/{ar,en}/findings.php`.
 - `IndexChunks`: splits the pages into chunks and saves their `voyage-4` embeddings. It needs `VOYAGE_API_KEY`. Without it everything works except the chat (`chat_unavailable`).
 
-The chat answers "not found" without calling Gemini when no chunk is similar enough to the question (`BAYANUK_CHAT_MIN_SIMILARITY`, 0.3). This is a starting value: measure it with real questions before launch.
+The chat answers "not found" without calling Gemini when no chunk is similar enough to the question (`BAYANUK_CHAT_MIN_SIMILARITY`, 0.15). It is low because Arabic questions about an English contract score low (0.20) even when the answer is there. It was measured on two short contracts: check it again with longer ones before launch.
 
 - Provider, model, prices and limits: `config/bayanuk.php`, `ai`. Every call goes through `app/Services/AI/AIService.php`, which checks the daily budget first.
 - Prompts: `resources/prompts/{version}/`. To change one, copy the folder to a new version and set `prompt_version`, so old analyses keep pointing to the prompt that made them.
@@ -141,6 +141,25 @@ Measure accuracy on the golden set (`tests/Golden`) before every prompt or model
 ```bash
   docker compose --env-file backend/.env exec api php artisan bayanuk:eval --delay=15
 ```
+
+## Cost, Limits and Performance
+
+Every AI call writes a row in `usage_events` with its tokens, its cost and its `task` (`classify`, `extract`, `ocr`, `findings`, `embed`, `chat`). `analyses.cost_usd` holds the cost of one analysis and `chat_messages.cost_usd` the cost of one answer. See the cost per day and per task, and the average cost of an analysis and an answer:
+```bash
+  docker compose --env-file backend/.env exec api php artisan bayanuk:usage-report --days=7
+```
+
+Time one document through Horizon and the AI provider, from upload to result, with the cost of each task. It builds a made-up PDF (`--pages`, up to 30, and `--scanned` to send every page through OCR) and can time chat answers. It uses the daily budget, and Horizon must run the current code (`docker compose --env-file backend/.env restart horizon` after a change):
+```bash
+  docker compose --env-file backend/.env exec api php artisan bayanuk:benchmark --pages=10 --question="كم مدة فترة التجربة؟"
+  docker compose --env-file backend/.env exec api php artisan bayanuk:benchmark --pages=30 --scanned
+```
+
+- Rate limit: `BAYANUK_API_RATE_LIMIT_PER_MINUTE` requests per minute (60) for each IP, each guest token and each user, then `429 too_many_requests`.
+- Status polls (`GET /documents/{id}/status`) do not count toward that limit. They have their own: `BAYANUK_STATUS_RATE_LIMIT_PER_MINUTE` (60) for each document and requester, and five times that for one IP. The processing page polls every 2 seconds, 30 a minute for each open document.
+- Scanned pages are read by Tesseract `BAYANUK_OCR_PARALLEL_PAGES` at a time (4). One page uses about one CPU core. 30 scanned pages take about 75 seconds locally.
+- Every pipeline job has a timeout below `retry_after` (`config/queue.php`) and a number of tries. When the last try fails, the document ends as `failed`: it never stays in progress.
+- Failed jobs stay 7 days in Horizon (`/horizon`). Outside local, only signed-in users whose email is in `BAYANUK_HORIZON_ADMIN_EMAILS` can open it.
 
 ## Code Quality & Testing
 

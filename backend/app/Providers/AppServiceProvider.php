@@ -47,17 +47,35 @@ class AppServiceProvider extends ServiceProvider
                 ], 429, $headers);
             };
 
+            $user = $request->user();
+            $guestToken = $request->header('X-Guest-Token');
+            $requester = 'ip:'.$request->ip();
+
+            if ($user) {
+                $requester = 'user:'.$user->getAuthIdentifier();
+            } elseif (is_string($guestToken) && preg_match(GuestDocumentClaimer::FORMAT, $guestToken)) {
+                $requester = 'guest:'.hash('sha256', $guestToken);
+            }
+
+            // The processing page polls the status every 2 seconds (integration contract, section 6),
+            // 30 requests a minute for each open document. Status polls have their own count for each
+            // document, so two open documents never use up the limit of the other requests.
+            if ($request->routeIs('documents.status')) {
+                $statusPerMinute = (int) config('bayanuk.status_rate_limit_per_minute', 60);
+                $document = (string) $request->route('id');
+
+                return [
+                    Limit::perMinute($statusPerMinute)->by('status:'.$document.':'.$requester)->response($tooManyRequests),
+                    Limit::perMinute($statusPerMinute * 5)->by('status-ip:'.$request->ip())->response($tooManyRequests),
+                ];
+            }
+
             $limits = [
                 Limit::perMinute($perMinute)->by('ip:'.$request->ip())->response($tooManyRequests),
             ];
 
-            $user = $request->user();
-            $guestToken = $request->header('X-Guest-Token');
-
-            if ($user) {
-                $limits[] = Limit::perMinute($perMinute)->by('user:'.$user->getAuthIdentifier())->response($tooManyRequests);
-            } elseif (is_string($guestToken) && preg_match(GuestDocumentClaimer::FORMAT, $guestToken)) {
-                $limits[] = Limit::perMinute($perMinute)->by('guest:'.hash('sha256', $guestToken))->response($tooManyRequests);
+            if ($requester !== 'ip:'.$request->ip()) {
+                $limits[] = Limit::perMinute($perMinute)->by($requester)->response($tooManyRequests);
             }
 
             return $limits;

@@ -10,6 +10,26 @@ return [
     | Limits for document uploads based on Bayanuk MVP requirements.
     |
     */
+    // Requests per minute for each IP, each guest token and each user (Technical Plan section 8).
+    // Above it, the API answers 429 too_many_requests.
+    'api_rate_limit_per_minute' => (int) env('BAYANUK_API_RATE_LIMIT_PER_MINUTE', 60),
+
+    // Status polls per minute for each document and requester, counted apart from the limit above
+    // (the processing page polls every 2 seconds). One IP may poll five times this in all.
+    'status_rate_limit_per_minute' => (int) env('BAYANUK_STATUS_RATE_LIMIT_PER_MINUTE', 60),
+
+    // Who may open the Horizon dashboard outside local, to see failed jobs: signed-in users with
+    // one of these emails, separated by commas.
+    'horizon_admin_emails' => array_values(array_filter(array_map(
+        fn (string $email): string => strtolower(trim($email)),
+        explode(',', (string) env('BAYANUK_HORIZON_ADMIN_EMAILS', '')),
+    ))),
+
+    // Scanned pages are read by Tesseract this many at a time. One page uses about one CPU core.
+    'ocr' => [
+        'parallel_pages' => (int) env('BAYANUK_OCR_PARALLEL_PAGES', 4),
+    ],
+
     'limits' => [
         'max_file_size_mb' => (int) env('BAYANUK_MAX_FILE_SIZE_MB', 10),
         'max_pages' => (int) env('BAYANUK_MAX_PAGES', 30),
@@ -117,8 +137,10 @@ return [
         'user_max_questions' => (int) env('BAYANUK_USER_MAX_QUESTIONS', 20),
 
         // When the closest chunk is less similar than this (0 to 1), the answer is "not found" without
-        // calling the model. A starting value: measure it with real questions before launch.
-        'min_similarity' => (float) env('BAYANUK_CHAT_MIN_SIMILARITY', 0.3),
+        // calling the model. Kept low on purpose: with voyage-4, Arabic questions about an English contract
+        // scored as low as 0.20 when the answer was there, and unrelated questions scored 0.07 to 0.23. The model and the
+        // quote check answer "not found" for what passes.
+        'min_similarity' => (float) env('BAYANUK_CHAT_MIN_SIMILARITY', 0.15),
     ],
 
     /*

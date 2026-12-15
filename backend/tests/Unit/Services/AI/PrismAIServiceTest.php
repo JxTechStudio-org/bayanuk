@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\AiTask;
 use App\Models\Document;
 use App\Models\UsageEvent;
 use App\Services\AI\AIService;
@@ -35,6 +36,7 @@ it('sends the pages as delimited data and saves the cost of the call', function 
 
     $event = UsageEvent::sole();
     expect($event->event)->toBe('analysis')
+        ->and($event->task)->toBe(AiTask::CLASSIFY)
         ->and($event->user_id)->toBe($document->user_id)
         ->and((float) $event->cost_usd)->toBe(0.015);
 
@@ -98,7 +100,8 @@ it('embeds a question as a query and saves its cost as a chat question', functio
     // 1,000 x $0.06 per 1M tokens.
     expect($result->vectors)->toHaveCount(1)
         ->and($result->costUsd)->toBe(0.00006)
-        ->and(UsageEvent::sole()->event)->toBe('chat_question');
+        ->and(UsageEvent::sole()->event)->toBe('chat_question')
+        ->and(UsageEvent::sole()->task)->toBe(AiTask::EMBED);
     Http::assertSent(fn ($request) => $request['model'] === 'voyage-4'
         && $request['input_type'] === 'query'
         && $request['output_dimension'] === 1024
@@ -125,3 +128,42 @@ it('sends a question as delimited data', function () {
         return str_contains($text, '<page number="7">') && substr_count($text, '</question>') === 1;
     });
 });
+
+function onePixelPng(): string
+{
+    $path = tempnam(sys_get_temp_dir(), 'page').'.png';
+    file_put_contents($path, base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII='));
+
+    return $path;
+}
+
+it('saves the task of every AI call, for the daily cost per task', function (string $call, AiTask $task, string $event) {
+    $gemini = Http::response(geminiAnswer(['document_type' => 'job_offer', 'language' => 'ar', 'terms' => [], 'allowances' => [],
+        'currency' => null, 'summary' => 'ملخص', 'clauses' => [], 'type' => 'not_found', 'answer' => '', 'citations' => [], 'text' => 'نص']));
+    $voyage = Http::response(['data' => [['embedding' => array_fill(0, 1024, 0.5), 'index' => 0]], 'model' => 'voyage-4', 'usage' => ['total_tokens' => 10]]);
+    Http::fake(fn ($request) => str_contains($request->url(), 'embeddings') ? $voyage : $gemini);
+    $document = Document::factory()->create();
+    $ai = app(AIService::class);
+
+    match ($call) {
+        'classify' => $ai->classify($document, [1 => 'نص']),
+        'extract' => $ai->extract($document, [1 => 'نص'], 'ar'),
+        'ocr' => $ai->ocrFallback(onePixelPng(), $document),
+        'clauses' => $ai->detectClauses($document, [['page' => 1, 'content' => 'نص']], ['non_compete']),
+        'embed' => $ai->embed($document, ['نص']),
+        'answer' => $ai->answer($document, 'سؤال', [['page' => 1, 'content' => 'نص']]),
+    };
+
+    $saved = UsageEvent::sole();
+    expect($saved->task)->toBe($task)
+        ->and($saved->event)->toBe($event)
+        // The OCR of a page is counted for its document too.
+        ->and($saved->user_id)->toBe($document->user_id);
+})->with([
+    ['classify', AiTask::CLASSIFY, 'analysis'],
+    ['extract', AiTask::EXTRACT, 'analysis'],
+    ['ocr', AiTask::OCR, 'analysis'],
+    ['clauses', AiTask::FINDINGS, 'analysis'],
+    ['embed', AiTask::EMBED, 'analysis'],
+    ['answer', AiTask::CHAT, 'chat_question'],
+]);

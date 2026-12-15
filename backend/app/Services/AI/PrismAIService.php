@@ -2,6 +2,7 @@
 
 namespace App\Services\AI;
 
+use App\Enums\AiTask;
 use App\Enums\DocumentLanguage;
 use App\Enums\DocumentType;
 use App\Models\Document;
@@ -51,6 +52,7 @@ class PrismAIService implements AIService
                 'required' => ['document_type', 'language'],
             ]),
             $document,
+            AiTask::CLASSIFY,
         );
     }
 
@@ -61,10 +63,11 @@ class PrismAIService implements AIService
             $this->wrapPages($pages),
             new RawSchema('extraction', TermCatalog::jsonSchema()),
             $document,
+            AiTask::EXTRACT,
         );
     }
 
-    public function ocrFallback(string $imagePath): string
+    public function ocrFallback(string $imagePath, ?Document $document = null): string
     {
         $result = $this->structured(
             $this->prompts->get('ocr'),
@@ -74,7 +77,8 @@ class PrismAIService implements AIService
                 'properties' => ['text' => ['type' => 'string']],
                 'required' => ['text'],
             ]),
-            null,
+            $document,
+            AiTask::OCR,
             [Image::fromLocalPath($imagePath)],
         );
 
@@ -100,6 +104,7 @@ class PrismAIService implements AIService
                 'required' => ['clauses'],
             ]),
             $document,
+            AiTask::FINDINGS,
         );
     }
 
@@ -122,6 +127,7 @@ class PrismAIService implements AIService
                 'required' => ['type', 'answer', 'citations'],
             ]),
             $document,
+            AiTask::CHAT,
             event: self::CHAT_EVENT,
         );
     }
@@ -142,7 +148,7 @@ class PrismAIService implements AIService
             ->asEmbeddings());
 
         $tokens = (int) $response->usage->tokens;
-        $cost = $this->saveUsage($model, $tokens, 0, $document, $event);
+        $cost = $this->saveUsage($model, $tokens, 0, $document, $event, AiTask::EMBED);
 
         $vectors = array_values(array_map(fn (Embedding $item): array => $item->embedding, $response->embeddings));
         if (count($vectors) !== count($texts) || array_filter($vectors, fn (array $vector): bool => count($vector) !== $dimensions) !== []) {
@@ -155,7 +161,7 @@ class PrismAIService implements AIService
     /**
      * @param  array<int, Image>  $images
      */
-    private function structured(string $system, string $prompt, RawSchema $schema, ?Document $document, array $images = [], string $event = self::ANALYSIS_EVENT): AIResult
+    private function structured(string $system, string $prompt, RawSchema $schema, ?Document $document, AiTask $task, array $images = [], string $event = self::ANALYSIS_EVENT): AIResult
     {
         $provider = (string) config('bayanuk.ai.provider');
         $model = (string) config('bayanuk.ai.model');
@@ -174,7 +180,7 @@ class PrismAIService implements AIService
         $inputTokens = $response->usage->promptTokens + (int) $response->usage->cacheReadInputTokens;
         $outputTokens = $response->usage->completionTokens;
         // Saved before the output is checked: an invalid answer costs the same.
-        $cost = $this->saveUsage($model, $inputTokens, $outputTokens, $document, $event);
+        $cost = $this->saveUsage($model, $inputTokens, $outputTokens, $document, $event, $task);
 
         // A cut-off answer decodes to nothing; an empty result then fails validation and is repeated.
         $data = $response->finishReason === FinishReason::Length ? [] : ($response->structured ?? []);
@@ -217,7 +223,7 @@ class PrismAIService implements AIService
         }
     }
 
-    private function saveUsage(string $model, int $inputTokens, int $outputTokens, ?Document $document, string $event): float
+    private function saveUsage(string $model, int $inputTokens, int $outputTokens, ?Document $document, string $event, AiTask $task): float
     {
         $cost = $this->prices->cost($model, $inputTokens, $outputTokens);
 
@@ -225,6 +231,7 @@ class PrismAIService implements AIService
             'user_id' => $document?->user_id,
             'guest_token_hash' => $document?->guest_token_hash,
             'event' => $event,
+            'task' => $task,
             'input_tokens' => $inputTokens,
             'output_tokens' => $outputTokens,
             'cost_usd' => $cost,
