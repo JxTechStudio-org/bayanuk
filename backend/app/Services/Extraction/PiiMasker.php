@@ -43,7 +43,7 @@ class PiiMasker
      * Labels and titles that are followed by the name of a person, never by the employer.
      */
     private const NAME_LABELS = '(?<!\p{L})(?:الطرف\s+الثاني|اسم\s+(?:الموظفة?|المرشحة?|المتعاقدة?)|الموظفة?|المرشحة?|الاسم'
-        .'|Second\s+Party|Employee(?:\'s)?\s+Name|Employee|Full\s+Name|Candidate(?:\'s)?\s+Name|Candidate|(?<![A-Za-z]\s)Name)'
+        .'|Second\s+Party|Employee(?:\'s)?\s+Name|Employee|Full\s+Name|Candidate(?:\'s)?\s+Name|Candidate|(?<![A-Za-z][ \t])Name)'
         .'\s*[:：\/]\s*(?:(?:السيدة?|المكرمة?|الأستاذة?)\s*\/?\s*|(?:Mr|Mrs|Ms|Miss)\.?\s+)?';
 
     private const NAME_TITLES = '(?:(?:السيدة?|المكرمة?|الأستاذة?)\s*\/\s*|(?:السيدة?|المكرمة?)\s+|\b(?:Mr|Mrs|Ms|Miss)\.?\s+)';
@@ -70,9 +70,13 @@ class PiiMasker
      */
     private const GENERIC_NAME_LABEL = '/^(?:الاسم|Full\s+Name|Name)\s*[:：\/]/u';
 
-    private const EMPLOYER_HEADING = '/الطرف\s+الأول|First\s+Party|صاحب\s+العمل\s*[:：]|Employer\s*[:：]/u';
+    // Party headings, with or without a colon, alone on a line or not: "الطرف الثاني",
+    // "بيانات الموظف", "Employee Details".
+    private const EMPLOYER_HEADING = '/الطرف\s+الأول|First\s+Party|بيانات\s+صاحب\s+العمل|صاحب\s+العمل\s*[:：]'
+        .'|Employer\s+Details|Employer\s*[:：]/u';
 
-    private const EMPLOYEE_HEADING = '/الطرف\s+الثاني|Second\s+Party|(?:الموظفة?|المرشحة?|Employee|Candidate)\s*[:：]/u';
+    private const EMPLOYEE_HEADING = '/الطرف\s+الثاني|Second\s+Party|بيانات\s+(?:الموظفة?|المرشحة?)'
+        .'|(?:Employee|Candidate)\s+Details|(?:الموظفة?|المرشحة?|Employee|Candidate)\s*[:：]/u';
 
     /**
      * Mask the name that follows a label of the employee (الطرف الثاني:, Employee Name:) or a
@@ -101,8 +105,11 @@ class PiiMasker
                 $kept = [];
 
                 foreach (preg_split('/[ \t]+/u', $match[2]) ?: [] as $token) {
-                    // A Latin word in lower case is not part of a name ("Ahmed Ali shall ...").
-                    if (in_array(mb_strtolower(trim($token, '.')), self::NAME_STOP_WORDS, true) || preg_match('/^[a-z]/', $token) === 1) {
+                    // A Latin word in lower case is not part of a name ("Ahmed Ali shall ..."), and neither
+                    // is an Arabic word with an attached preposition (بالحضور، للعمل، كالمعتاد، لأداء).
+                    if (in_array(mb_strtolower(trim($token, '.')), self::NAME_STOP_WORDS, true)
+                        || preg_match('/^[a-z]/', $token) === 1
+                        || preg_match('/^(?:[بك]ال|لل|[لب][أإ])/u', $token) === 1) {
                         break;
                     }
 

@@ -231,6 +231,36 @@ describe('Names and addresses', function () {
             ->toBe("الطرف الثاني:\n[NAME]\nالجنسية: سعودية");
     });
 
+    it('reads a details heading as the start of the employee block', function (string $text, string $expected) {
+        expect($this->masker->mask($text))->toBe($expected);
+    })->with([
+        'بيانات الموظف' => ["الطرف الأول:\nالاسم: الأمل للتقنية\nبيانات الموظف\nالاسم: سارة خالد", "الطرف الأول:\nالاسم: الأمل للتقنية\nبيانات الموظف\nالاسم: [NAME]"],
+        'بيانات الطرف الثاني' => ["الطرف الأول:\nالاسم: الأمل للتقنية\nبيانات الطرف الثاني\nالاسم: سارة خالد", "الطرف الأول:\nالاسم: الأمل للتقنية\nبيانات الطرف الثاني\nالاسم: [NAME]"],
+        'Employee Details' => ["First Party:\nName: Al Amal Trading\nEmployee Details\nName: John Smith", "First Party:\nName: Al Amal Trading\nEmployee Details\nName: [NAME]"],
+        'بيانات صاحب العمل keeps the employer' => ["بيانات صاحب العمل\nالاسم: الأمل للتقنية", "بيانات صاحب العمل\nالاسم: الأمل للتقنية"],
+        'Employer Details keeps the employer' => ["Employer Details\nName: Al Amal Trading", "Employer Details\nName: Al Amal Trading"],
+    ]);
+
+    it('reads a party heading alone on its line, without a colon', function (string $text, string $expected) {
+        expect($this->masker->mask($text))->toBe($expected);
+    })->with([
+        'arabic' => ["الطرف الأول\nالاسم: الأمل للتقنية\nالطرف الثاني\nالاسم: سارة خالد", "الطرف الأول\nالاسم: الأمل للتقنية\nالطرف الثاني\nالاسم: [NAME]"],
+        'english' => ["First Party\nName: Al Amal Trading\nSecond Party\nName: John Smith", "First Party\nName: Al Amal Trading\nSecond Party\nName: [NAME]"],
+    ]);
+
+    it('does not take a word with an attached preposition for a name', function (string $text) {
+        expect($this->masker->mask($text))->toBe($text);
+    })->with([
+        'يلتزم الطرف الثاني: بالحضور في الموعد',
+        'الطرف الثاني: للعمل لدى الشركة',
+        'الطرف الثاني: كالمعتاد في كل شهر',
+        'الموظف: لأداء المهام',
+    ]);
+
+    it('still masks names that start with ب, ل or ك', function (string $name) {
+        expect($this->masker->mask("الطرف الثاني: {$name}، الجنسية: سعودية"))->toBe('الطرف الثاني: [NAME]، الجنسية: سعودية');
+    })->with(['بدر سعد', 'لمى خالد', 'كريم علي', 'بلال أحمد']);
+
     it('does not take a preposition after a label for a name', function (string $text) {
         expect($this->masker->mask($text))->toBe($text);
     })->with([
