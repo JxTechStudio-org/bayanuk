@@ -56,7 +56,23 @@ class PiiMasker
         'بموجب', 'وعنوانه', 'العنوان', 'جوال', 'الطرف', 'الموظف', 'الموظفة', 'صاحب', 'و',
         'nationality', 'national', 'saudi', 'id', 'iqama', 'holder', 'residing', 'hereinafter', 'second', 'first', 'party',
         'employee', 'employer', 'address', 'phone', 'email', 'and',
+        // Prepositions: "يعمل الموظف: في مقر الشركة" has no name after the label.
+        'في', 'على', 'من', 'لدى', 'إلى', 'الى', 'عن', 'مع', 'حتى', 'خلال', 'عند',
     ];
+
+    /**
+     * A name with one of these words is an organization, never a person: it is never masked.
+     */
+    private const ORGANIZATION_WORDS = ['شركة', 'مؤسسة', 'company', 'co', 'corporation', 'llc', 'ltd', 'inc', 'est'];
+
+    /**
+     * Labels that name a person only when they are not in the employer's block.
+     */
+    private const GENERIC_NAME_LABEL = '/^(?:الاسم|Full\s+Name|Name)\s*[:：\/]/u';
+
+    private const EMPLOYER_HEADING = '/الطرف\s+الأول|First\s+Party|صاحب\s+العمل\s*[:：]|Employer\s*[:：]/u';
+
+    private const EMPLOYEE_HEADING = '/الطرف\s+الثاني|Second\s+Party|(?:الموظفة?|المرشحة?|Employee|Candidate)\s*[:：]/u';
 
     /**
      * Mask the name that follows a label of the employee (الطرف الثاني:, Employee Name:) or a
@@ -65,13 +81,23 @@ class PiiMasker
     private function maskNames(string $text): string
     {
         $word = '[\p{L}\p{M}\'’.-]+';
+        // A word followed by a colon is the next label ("الطرف الثاني:\nالاسم: ..."), not a name.
+        $notLabel = '(?![^\s:：]+[ \t]*[:：])';
         $patterns = [
-            '/('.self::NAME_LABELS.')('.$word.'(?:[ \t]+'.$word.'){0,3})/u',
-            '/('.self::NAME_TITLES.')('.$word.'(?:[ \t]+'.$word.'){0,3})/u',
+            '/('.self::NAME_LABELS.')('.$notLabel.$word.'(?:[ \t]+'.$word.'){0,3})/u',
+            '/('.self::NAME_TITLES.')('.$notLabel.$word.'(?:[ \t]+'.$word.'){0,3})/u',
         ];
 
         foreach ($patterns as $pattern) {
-            $text = preg_replace_callback($pattern, function (array $match): string {
+            $text = preg_replace_callback($pattern, function (array $captured) use ($text): string {
+                [$whole, $offset] = $captured[0];
+                $match = [$whole, $captured[1][0], $captured[2][0]];
+
+                // "الطرف الأول:\nالاسم: شركة الأمل": a plain name label in the employer's block.
+                if (preg_match(self::GENERIC_NAME_LABEL, $match[1]) === 1 && $this->inEmployerBlock(substr($text, 0, $offset))) {
+                    return $match[0];
+                }
+
                 $kept = [];
 
                 foreach (preg_split('/[ \t]+/u', $match[2]) ?: [] as $token) {
@@ -83,17 +109,37 @@ class PiiMasker
                     $kept[] = $token;
                 }
 
-                if ($kept === []) {
+                $organization = array_filter($kept, fn (string $token): bool => in_array(mb_strtolower(trim($token, '.')), self::ORGANIZATION_WORDS, true));
+
+                if ($kept === [] || $organization !== []) {
                     return $match[0];
                 }
 
                 $name = implode(' ', $kept);
 
                 return $match[1].'[NAME]'.mb_substr($match[2], mb_strlen($name));
-            }, $text) ?? $text;
+            }, $text, -1, $count, PREG_OFFSET_CAPTURE) ?? $text;
         }
 
         return $text;
+    }
+
+    /**
+     * True when the last party heading before this point is the employer's (الطرف الأول, First Party).
+     */
+    private function inEmployerBlock(string $before): bool
+    {
+        $last = function (string $pattern) use ($before): int {
+            if (preg_match_all($pattern, $before, $matches, PREG_OFFSET_CAPTURE) < 1) {
+                return -1;
+            }
+
+            return (int) end($matches[0])[1];
+        };
+
+        $employer = $last(self::EMPLOYER_HEADING);
+
+        return $employer >= 0 && $employer > $last(self::EMPLOYEE_HEADING);
     }
 
     /**

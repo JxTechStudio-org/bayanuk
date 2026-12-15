@@ -210,6 +210,34 @@ describe('Names and addresses', function () {
         'First Party: Bayanuk Technology Co.',
         'Company Name: Al Amal Trading',
         'اسم الشركة: مؤسسة النخبة',
+        'name label under the first party' => "الطرف الأول:\nالاسم: شركة الأمل للتقنية\nالسجل التجاري: 1010",
+        'name label under first party, not a company word' => "الطرف الأول:\nالاسم: الأمل للتقنية",
+        'english name under first party' => "First Party:\nName: Al Amal Trading",
+        'first party on the next line' => "الطرف الأول:\nشركة الأمل للتقنية",
+        'company after an employee label' => 'Employee: Bayanuk Company',
+        'co. after a title' => 'represented by Mr. Amal Co. Ltd',
+        'establishment after the second party' => 'الطرف الثاني: مؤسسة النخبة للمقاولات',
+    ]);
+
+    it('masks a name label in the employee block after the employer block', function () {
+        $text = "الطرف الأول:\nالاسم: شركة الأمل للتقنية\nالطرف الثاني:\nالاسم: سارة خالد";
+
+        expect($this->masker->mask($text))
+            ->toBe("الطرف الأول:\nالاسم: شركة الأمل للتقنية\nالطرف الثاني:\nالاسم: [NAME]");
+    });
+
+    it('masks the employee name on the line after the second party', function () {
+        expect($this->masker->mask("الطرف الثاني:\nسارة خالد\nالجنسية: سعودية"))
+            ->toBe("الطرف الثاني:\n[NAME]\nالجنسية: سعودية");
+    });
+
+    it('does not take a preposition after a label for a name', function (string $text) {
+        expect($this->masker->mask($text))->toBe($text);
+    })->with([
+        'يعمل الموظف: في مقر الشركة',
+        'الموظف: على رأس العمل',
+        'الموظف: من تاريخ المباشرة',
+        'الموظف: لدى الطرف الأول',
     ]);
 
     it('leaves the parties in normal sentences alone', function (string $text) {

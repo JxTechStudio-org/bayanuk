@@ -161,10 +161,9 @@ class ExtractText implements ShouldQueue
 
             return;
         } catch (Throwable $e) {
-            Log::error('ExtractText failed: '.$e->getMessage(), [
-                'document_id' => $this->document->id,
-                'exception' => $e,
-            ]);
+            // The message of a parsing error can quote the page text: log the ID and class only.
+            // COMPLIANCE: SEC-06
+            Log::error('ExtractText failed', ['document_id' => $this->document->id, 'exception' => $e::class]);
 
             $this->markFailedAsUnreadable();
 
