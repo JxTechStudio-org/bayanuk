@@ -31,7 +31,84 @@ class PiiMasker
         // 6. Mask Saudi Iqama numbers (10 digits starting with 2)
         $text = $this->maskIqamas($text);
 
+        // 7. Mask the names of people and home addresses. The employer (الطرف الأول, First Party)
+        //    is never masked: its name is a term of the analysis.
+        // COMPLIANCE: XFER-06 (identifiers removed before the text reaches Gemini and Voyage)
+        $text = $this->maskNames($text);
+
+        return $this->maskAddresses($text);
+    }
+
+    /**
+     * Labels and titles that are followed by the name of a person, never by the employer.
+     */
+    private const NAME_LABELS = '(?<!\p{L})(?:الطرف\s+الثاني|اسم\s+(?:الموظفة?|المرشحة?|المتعاقدة?)|الموظفة?|المرشحة?|الاسم'
+        .'|Second\s+Party|Employee(?:\'s)?\s+Name|Employee|Full\s+Name|Candidate(?:\'s)?\s+Name|Candidate|(?<![A-Za-z]\s)Name)'
+        .'\s*[:：\/]\s*(?:(?:السيدة?|المكرمة?|الأستاذة?)\s*\/?\s*|(?:Mr|Mrs|Ms|Miss)\.?\s+)?';
+
+    private const NAME_TITLES = '(?:(?:السيدة?|المكرمة?|الأستاذة?)\s*\/\s*|(?:السيدة?|المكرمة?)\s+|\b(?:Mr|Mrs|Ms|Miss)\.?\s+)';
+
+    /**
+     * Words that end a name: what follows a name in a contract, and the labels of the parties.
+     */
+    private const NAME_STOP_WORDS = [
+        'سعودي', 'سعودية', 'سعودي.', 'الجنسية', 'الجنسيه', 'الجنسية:', 'رقم', 'هوية', 'الهوية', 'ويشار', 'ويُشار', 'المقيم', 'المقيمة',
+        'بموجب', 'وعنوانه', 'العنوان', 'جوال', 'الطرف', 'الموظف', 'الموظفة', 'صاحب', 'و',
+        'nationality', 'national', 'saudi', 'id', 'iqama', 'holder', 'residing', 'hereinafter', 'second', 'first', 'party',
+        'employee', 'employer', 'address', 'phone', 'email', 'and',
+    ];
+
+    /**
+     * Mask the name that follows a label of the employee (الطرف الثاني:, Employee Name:) or a
+     * title (السيد/, Mr.). At most four words, stopping at punctuation or at a stop word.
+     */
+    private function maskNames(string $text): string
+    {
+        $word = '[\p{L}\p{M}\'’.-]+';
+        $patterns = [
+            '/('.self::NAME_LABELS.')('.$word.'(?:[ \t]+'.$word.'){0,3})/u',
+            '/('.self::NAME_TITLES.')('.$word.'(?:[ \t]+'.$word.'){0,3})/u',
+        ];
+
+        foreach ($patterns as $pattern) {
+            $text = preg_replace_callback($pattern, function (array $match): string {
+                $kept = [];
+
+                foreach (preg_split('/[ \t]+/u', $match[2]) ?: [] as $token) {
+                    // A Latin word in lower case is not part of a name ("Ahmed Ali shall ...").
+                    if (in_array(mb_strtolower(trim($token, '.')), self::NAME_STOP_WORDS, true) || preg_match('/^[a-z]/', $token) === 1) {
+                        break;
+                    }
+
+                    $kept[] = $token;
+                }
+
+                if ($kept === []) {
+                    return $match[0];
+                }
+
+                $name = implode(' ', $kept);
+
+                return $match[1].'[NAME]'.mb_substr($match[2], mb_strlen($name));
+            }, $text) ?? $text;
+        }
+
         return $text;
+    }
+
+    /**
+     * Mask a home or national address after its label, up to the end of the line or the next
+     * label, and post office boxes. Masked before the text leaves the server (XFER-06).
+     */
+    private function maskAddresses(string $text): string
+    {
+        $label = '(?<![A-Za-z][ \t])(?<!\p{L})(?:العنوان(?:\s+الوطني)?|عنوان\s+(?:السكن|الإقامة|الاقامة|الموظفة?|المراسلات)|مقر\s+السكن'
+            .'|(?:Home\s+|Residential\s+|National\s+)?Address)\s*[:：]\s*';
+        $end = '(?=[ \t]*(?:\R|$|[;؛]|\.(?:\s|$)|[،,][ \t]*[^\s،,:：.]+(?:[ \t]+[^\s،,:：.]+){0,2}[ \t]*[:：]))';
+
+        $text = preg_replace('/('.$label.')[^\r\n;؛]{1,150}?'.$end.'/u', '$1[ADDRESS]', $text) ?? $text;
+
+        return preg_replace('/(?:ص\s*\.?\s*ب|P\.?\s*O\.?\s*Box)\s*[:：]?\s*\d+/iu', '[ADDRESS]', $text) ?? $text;
     }
 
     /**

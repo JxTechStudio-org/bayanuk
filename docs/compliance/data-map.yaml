@@ -1,0 +1,208 @@
+# Record of processing activities for the Bayanuk backend (COMPLIANCE.md: DOC-01, DATA-02, VEN-01).
+# Update it in the same PR as any change to a table, field, purpose, vendor or retention period.
+# "to_confirm" marks a point Jana decides; the gap report (card #194) lists them.
+
+project: bayanuk
+version: 1
+last_updated: 2026-12-15
+role: controller                 # ROLE-01: JX Tech Studio decides the purpose and means
+controller:
+  name: JX Tech Studio
+  contact: to_confirm
+dpo: null                        # DOC-04: to_confirm
+registered_in_dgp: false         # DOC-03: to_confirm
+tags: [PD, AI, XFER]
+
+datasets:
+  - name: users
+    classification: restricted   # DATA-03
+    storage: { provider: jxtechstudio.com server (PostgreSQL), country: to_confirm }
+    subjects: [signed_in_users]
+    fields:
+      - { name: email, purpose: account_login, legal_basis: contract, sensitive: false, required: true }
+      - { name: name, purpose: account_login, legal_basis: contract, sensitive: false, required: false }
+      - { name: google_id, purpose: account_login, legal_basis: contract, sensitive: false, required: false }
+      - { name: locale, purpose: service, legal_basis: contract, sensitive: false, required: true }
+      - { name: terms_version, purpose: service, legal_basis: contract, sensitive: false, required: true }
+      - { name: ai_training_opt_in, purpose: ai_training, legal_basis: consent, sensitive: false, required: false }
+      - { name: keep_documents, purpose: keep_documents, legal_basis: consent, sensitive: false, required: false }
+      - { name: deleted_at, purpose: none, legal_basis: none, sensitive: false, required: false, note: "Unused column (gap report, DATA-01)" }
+    retention: "account lifetime"
+    deletion: "hard delete on DELETE /me; database backups expire after 7 days (Database Schema section 7)"
+
+  - name: consents
+    classification: restricted
+    storage: { provider: jxtechstudio.com server (PostgreSQL), country: to_confirm }
+    subjects: [signed_in_users]
+    fields:
+      - { name: purpose, purpose: consent_proof, legal_basis: legal_obligation, sensitive: false, required: true }
+      - { name: text_version, purpose: consent_proof, legal_basis: legal_obligation, sensitive: false, required: true }
+      - { name: granted_at, purpose: consent_proof, legal_basis: legal_obligation, sensitive: false, required: true }
+      - { name: withdrawn_at, purpose: consent_proof, legal_basis: legal_obligation, sensitive: false, required: false }
+      - { name: ip_hash, purpose: consent_proof, legal_basis: legal_obligation, sensitive: false, required: false, note: "HMAC with the app key" }
+    retention: "account lifetime"
+    deletion: "cascade with the user"
+
+  - name: data_subject_requests
+    classification: restricted
+    storage: { provider: jxtechstudio.com server (PostgreSQL), country: to_confirm }
+    subjects: [signed_in_users]
+    fields:
+      - { name: user_id, purpose: rights_request_log, legal_basis: legal_obligation, sensitive: false, required: true }
+      - { name: type, purpose: rights_request_log, legal_basis: legal_obligation, sensitive: false, required: true }
+    retention: to_confirm        # kept after account deletion, as proof (RGT-04)
+    deletion: "not deleted with the account; no foreign key"
+
+  - name: login_tokens
+    classification: restricted
+    storage: { provider: jxtechstudio.com server (PostgreSQL), country: to_confirm }
+    subjects: [people_signing_in]
+    fields:
+      - { name: email, purpose: account_login, legal_basis: contract, sensitive: false, required: true }
+      - { name: token_hash, purpose: account_login, legal_basis: contract, sensitive: false, required: true }
+      - { name: ip_hash, purpose: abuse_prevention, legal_basis: legitimate_interest, sensitive: false, required: false }
+    retention: to_confirm        # never deleted today (gap report, RET-02; waits for Jana)
+    deletion: none
+
+  - name: documents
+    classification: restricted
+    storage: { provider: jxtechstudio.com server (PostgreSQL + RustFS), country: to_confirm }
+    subjects: [signed_in_users, guests, people_named_in_contracts]
+    fields:
+      - { name: file (RustFS object), purpose: contract_analysis, legal_basis: contract, sensitive: false, required: true, note: "May contain salary and other parties' data" }
+      - { name: original_filename, purpose: contract_analysis, legal_basis: contract, sensitive: false, required: true }
+      - { name: guest_token_hash, purpose: guest_access, legal_basis: contract, sensitive: false, required: false }
+      - { name: sha256, purpose: duplicate_check, legal_basis: contract, sensitive: false, required: true }
+    retention: "24 hours for guests, 30 days for users (config/bayanuk.php retention)"
+    deletion: "hourly documents:purge-expired, DELETE /documents/{id}, DELETE /me; storage object first, then rows; logged in deletion_logs"
+
+  - name: document_pages, document_chunks
+    classification: restricted
+    storage: { provider: jxtechstudio.com server (PostgreSQL), country: to_confirm }
+    subjects: [signed_in_users, guests, people_named_in_contracts]
+    fields:
+      - { name: text / content, purpose: contract_analysis, legal_basis: contract, sensitive: false, required: true, note: "ID, iqama, IBAN, phone, email, names of people and addresses masked (PiiMasker); employer name kept" }
+      - { name: embedding, purpose: document_chat, legal_basis: contract, sensitive: false, required: true }
+    retention: "same as the document"
+    deletion: "cascade with the document"
+
+  - name: analyses, extracted_terms, findings
+    classification: restricted
+    storage: { provider: jxtechstudio.com server (PostgreSQL), country: to_confirm }
+    subjects: [signed_in_users, guests]
+    fields:
+      - { name: result / values / quotes, purpose: contract_analysis, legal_basis: contract, sensitive: false, required: true }
+    retention: "same as the document"
+    deletion: "cascade with the document"
+
+  - name: chat_sessions, chat_messages
+    classification: restricted
+    storage: { provider: jxtechstudio.com server (PostgreSQL), country: to_confirm }
+    subjects: [signed_in_users, guests]
+    fields:
+      - { name: content, purpose: document_chat, legal_basis: contract, sensitive: false, required: true, note: "Questions are masked like the pages" }
+    retention: "same as the document"
+    deletion: "cascade with the document"
+
+  - name: analysis_feedback
+    classification: restricted
+    storage: { provider: jxtechstudio.com server (PostgreSQL), country: to_confirm }
+    subjects: [signed_in_users, guests]
+    fields:
+      - { name: comment, purpose: quality_monitoring, legal_basis: legitimate_interest, sensitive: false, required: false }
+    retention: "same as the document"
+    deletion: "cascade with the analysis"
+
+  - name: usage_events
+    classification: restricted
+    storage: { provider: jxtechstudio.com server (PostgreSQL), country: to_confirm }
+    subjects: [signed_in_users, guests]
+    fields:
+      - { name: user_id, purpose: limits_and_cost, legal_basis: legitimate_interest, sensitive: false, required: false }
+      - { name: guest_token_hash, purpose: limits_and_cost, legal_basis: legitimate_interest, sensitive: false, required: false }
+      - { name: ip_hash, purpose: limits_and_cost, legal_basis: legitimate_interest, sensitive: false, required: false, note: "Unkeyed SHA-256 (gap report, RET-06)" }
+    retention: to_confirm        # kept after deletion, no content (Database Schema 3.13)
+    deletion: none
+
+  - name: deletion_logs
+    classification: restricted
+    storage: { provider: jxtechstudio.com server (PostgreSQL), country: to_confirm }
+    subjects: []
+    fields:
+      - { name: document_id, purpose: deletion_proof, legal_basis: legal_obligation, sensitive: false, required: true }
+    retention: to_confirm
+    deletion: none
+
+purposes:
+  - { id: account_login, description: "Sign in by magic link or Google", legal_basis: contract, consent_required: false }
+  - { id: service, description: "Interface language and accepted terms", legal_basis: contract, consent_required: false }
+  - { id: contract_analysis, description: "Read, analyze and show an uploaded offer or contract", legal_basis: contract, consent_required: false }
+  - { id: document_chat, description: "Answer questions about the user's own document", legal_basis: contract, consent_required: false }
+  - { id: guest_access, description: "Let a guest open their own upload", legal_basis: contract, consent_required: false }
+  - { id: duplicate_check, description: "Return the earlier result for the same file", legal_basis: contract, consent_required: false }
+  - { id: limits_and_cost, description: "Daily upload and AI budget limits, cost per task", legal_basis: legitimate_interest, consent_required: false, note: "CON-06 assessment to_confirm" }
+  - { id: abuse_prevention, description: "Rate limits for sign-in links", legal_basis: legitimate_interest, consent_required: false, note: "CON-06 assessment to_confirm" }
+  - { id: quality_monitoring, description: "Feedback on results", legal_basis: legitimate_interest, consent_required: false, note: "CON-06 assessment to_confirm" }
+  - { id: ai_training, description: "Use documents to improve the AI. Not used in the MVP", legal_basis: consent, consent_required: true }
+  - { id: keep_documents, description: "Keep documents past 30 days", legal_basis: consent, consent_required: true }
+  - { id: consent_proof, description: "Prove what the user agreed to and when", legal_basis: legal_obligation, consent_required: false }
+  - { id: rights_request_log, description: "Log export, deletion and withdrawal requests", legal_basis: legal_obligation, consent_required: false }
+  - { id: deletion_proof, description: "Prove that a document was deleted", legal_basis: legal_obligation, consent_required: false }
+
+vendors:                         # VEN-01, XFER-01. Waits for Jana: XFER-03, XFER-05, VEN-05
+  - name: Google Gemini API
+    service: llm_api
+    receives: ["masked page text", "masked chat questions", "page images only when vision_fallback_enabled (off)"]
+    country: to_confirm
+    transfer_basis: to_confirm
+    retains_data: to_confirm
+    trains_on_data: to_confirm   # the free tier may use data to improve Google products
+    dpa_signed: false
+    sub_processors: to_confirm
+  - name: Voyage AI
+    service: embeddings_api
+    receives: ["masked page text in chunks", "masked chat questions"]
+    country: to_confirm
+    transfer_basis: to_confirm
+    retains_data: to_confirm
+    trains_on_data: to_confirm
+    dpa_signed: false
+    sub_processors: to_confirm
+  - name: Resend
+    service: email
+    receives: ["email address", "sign-in link"]
+    country: to_confirm
+    transfer_basis: to_confirm
+    retains_data: to_confirm
+    trains_on_data: false
+    dpa_signed: false
+    sub_processors: to_confirm
+  - name: Google sign-in (OAuth)
+    service: identity
+    receives: ["the user signs in at Google; Bayanuk receives name, email and Google ID"]
+    country: to_confirm
+    transfer_basis: to_confirm
+    retains_data: to_confirm
+    trains_on_data: false
+    dpa_signed: false
+    sub_processors: to_confirm
+
+disclosures: []                  # DIS-03: no data is shared with other parties
+
+ai_features:                     # AI-01: risk level waits for Jana
+  - name: contract_analysis
+    risk_level: to_confirm
+    automated_decision: false
+    human_review: true           # the user reads the result and decides
+    uses_sensitive_attributes: false
+    model: { vendor: Google, version: "config bayanuk.ai (gemini-3.8-flash)" }
+  - name: document_chat
+    risk_level: to_confirm
+    automated_decision: false
+    human_review: true
+    uses_sensitive_attributes: false
+    model: { vendor: Google + Voyage AI, version: "gemini-3.8-flash, voyage-4" }
+
+dpia_required: to_confirm        # DOC-02, tied to the AI-01 decision
+dpia_ref: null
+security_measures: [tls, masking_before_ai, hashed_tokens, owner_check_on_every_document, rate_limits]

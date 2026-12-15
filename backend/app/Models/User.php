@@ -78,6 +78,16 @@ class User extends Authenticatable
     }
 
     /**
+     * Every consent the user gave, with its withdrawal date (COMPLIANCE: CON-03).
+     *
+     * @return HasMany<Consent, $this>
+     */
+    public function consents(): HasMany
+    {
+        return $this->hasMany(Consent::class);
+    }
+
+    /**
      * Get the comparisons for the user.
      *
      * @return HasMany<Comparison, $this>
