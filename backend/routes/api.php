@@ -1,11 +1,13 @@
 <?php
 
+use App\Enums\ConsentPurpose;
 use App\Http\Controllers\Api\V1\AnalysisFeedbackController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\ChatController;
 use App\Http\Controllers\Api\V1\DocumentController;
 use App\Http\Controllers\Api\V1\GuestTokenController;
 use App\Http\Controllers\Api\V1\MagicLinkController;
+use App\Http\Controllers\Api\V1\PrivacyController;
 use App\Http\Controllers\Api\V1\UserController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -62,6 +64,12 @@ Route::prefix('v1')->group(function () {
         Route::get('/me', [UserController::class, 'show']);
         Route::patch('/me', [UserController::class, 'update']);
         Route::delete('/me', [UserController::class, 'destroy']);
+
+        // Consents and the copy of the user's data (Integration Contract section 15)
+        Route::get('/me/consents', [PrivacyController::class, 'consents']);
+        Route::put('/me/consents/{purpose}', [PrivacyController::class, 'updateConsent'])
+            ->whereIn('purpose', array_column(ConsentPurpose::cases(), 'value'));
+        Route::get('/me/export', [PrivacyController::class, 'export']);
     });
 
 });

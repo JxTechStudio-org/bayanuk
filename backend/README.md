@@ -161,6 +161,14 @@ Time one document through Horizon and the AI provider, from upload to result, wi
 - Every pipeline job has a timeout below `retry_after` (`config/queue.php`) and a number of tries. When the last try fails, the document ends as `failed`: it never stays in progress.
 - Failed jobs stay 7 days in Horizon (`/horizon`). Outside local, only signed-in users whose email is in `BAYANUK_HORIZON_ADMIN_EMAILS` can open it.
 
+## Privacy and Compliance
+
+The rules come from `COMPLIANCE.md` (card #194). The record of what personal data is kept, why and for how long is `docs/compliance/data-map.yaml`: update it in the same PR as any change to a table, field, vendor or retention period.
+
+- Before text is stored or sent to Gemini and Voyage, `PiiMasker` masks national IDs, iqama numbers, IBANs, phones, emails, the names of people after a label or title (`الطرف الثاني:`, `Employee Name:`, `السيد/`, `Mr.`) and home addresses. The employer's name is never masked: it is a term of the analysis.
+- Signed-in users give and withdraw the optional consents (`ai_training`, `keep_documents`) with `PUT /api/v1/me/consents/{purpose}`. Each one is a row in `consents`, with the text version from `BAYANUK_CONSENT_TEXT_VERSION`.
+- `GET /api/v1/me/export` returns a copy of the user's data in JSON. Exports, account deletions and consent withdrawals are logged in `data_subject_requests`.
+
 ## Code Quality & Testing
 
 The bayanuk_test database is created automatically when PostgreSQL initializes a new data volume. If it does not exist, create it manually:

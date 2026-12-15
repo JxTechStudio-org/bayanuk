@@ -18,6 +18,10 @@ return [
     // (the processing page polls every 2 seconds). One IP may poll five times this in all.
     'status_rate_limit_per_minute' => (int) env('BAYANUK_STATUS_RATE_LIMIT_PER_MINUTE', 60),
 
+    // Version of the consent text the frontend shows next to each choice (COMPLIANCE: CON-03).
+    // Raise it when that text changes, so every consent records the text the user saw.
+    'consent_text_version' => (string) env('BAYANUK_CONSENT_TEXT_VERSION', '1.0'),
+
     // Who may open the Horizon dashboard outside local, to see failed jobs: signed-in users with
     // one of these emails, separated by commas.
     'horizon_admin_emails' => array_values(array_filter(array_map(
