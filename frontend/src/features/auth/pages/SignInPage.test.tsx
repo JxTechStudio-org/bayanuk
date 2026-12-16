@@ -46,7 +46,8 @@ it('offers Google and the email link, and shows the terms consent', async () => 
   expect(await screen.findByRole('heading', { name: ar.signIn.title })).toBeInTheDocument()
   expect(screen.getByRole('button', { name: ar.signIn.google })).toBeInTheDocument()
   expect(screen.getByLabelText(ar.signIn.email)).toBeInTheDocument()
-  expect(screen.getByText(ar.signIn.consent)).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'شروط الاستخدام' })).toHaveAttribute('href', '/terms')
+  expect(screen.getByRole('link', { name: 'سياسة الخصوصية' })).toHaveAttribute('href', '/privacy')
 })
 
 it('does not send an email that is not valid', async () => {

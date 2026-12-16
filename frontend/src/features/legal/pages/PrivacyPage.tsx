@@ -1,0 +1,66 @@
+
+import { Ban, EyeOff, Lock, Trash2, Clock } from 'lucide-react'
+import { useEffect } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router-dom'
+import { Header } from '@/features/landing/components/Header'
+import { Footer } from '@/features/landing/components/Footer'
+
+const SECTIONS = [
+  { key: 'data', icon: Ban },
+  { key: 'processing', icon: EyeOff },
+  { key: 'storage', icon: Lock },
+  { key: 'deletion', icon: Trash2 },
+  { key: 'retention', icon: Clock },
+] as const
+
+export function PrivacyPage() {
+  const { t } = useTranslation()
+
+  useEffect(() => {
+    window.scrollTo(0, 0)
+  }, [])
+
+  return (
+    <div className="flex min-h-svh flex-col">
+      <Header />
+
+      <main className="flex-1 bg-muted/30 px-5 py-12 md:py-16">
+        <article className="mx-auto max-w-3xl rounded-2xl border bg-background p-6 shadow-sm md:p-10">
+          <h1 className="text-3xl font-semibold text-ink">
+            {t('legal.privacy.title')}
+          </h1>
+
+          <div className="mt-10 space-y-8">
+            {SECTIONS.map(({ key, icon: Icon }) => (
+              <section key={key}>
+                <div className="flex items-center gap-3">
+                  <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-teal/10 text-teal">
+                    <Icon aria-hidden="true" className="size-5" />
+                  </span>
+
+                  <h2 className="text-lg font-semibold text-ink">
+                    {t(`legal.privacy.sections.${key}.title`)}
+                  </h2>
+                </div>
+
+                <p className="mt-3 leading-8 text-muted-foreground">
+                  {t(`legal.privacy.sections.${key}.body`)}
+                </p>
+              </section>
+            ))}
+          </div>
+
+          <Link
+            to="/terms"
+            className="mt-10 inline-block text-sm font-medium text-teal underline underline-offset-4 hover:text-ink"
+          >
+            {t('legal.terms.link')}
+          </Link>
+        </article>
+      </main>
+
+      <Footer />
+    </div>
+  )
+}

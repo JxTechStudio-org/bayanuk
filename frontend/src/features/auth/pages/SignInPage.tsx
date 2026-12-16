@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { useTranslation } from 'react-i18next'
-import { Navigate, useSearchParams } from 'react-router-dom'
+import { Trans, useTranslation } from 'react-i18next'
+import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import { CardLayout } from '@/features/shared/components/CardLayout'
 import { CheckEmail } from '../components/CheckEmail'
 import { GoogleButton } from '../components/GoogleButton'
@@ -36,7 +36,25 @@ export function SignInPage() {
           <MagicLinkForm next={next} onSent={setSentTo} />
           {/* Shown before both ways of signing in. Signing in is the acceptance: the backend stores the terms version
               and the time when it creates the account (Database Schema, users.terms_version and terms_accepted_at). */}
-          <p className="mt-6 text-sm text-muted-foreground">{t('signIn.consent')}</p>
+          <p className="mt-6 text-sm text-muted-foreground">
+            <Trans
+              i18nKey="signIn.consent"
+              components={{
+                terms: (
+                  <Link
+                    to="/terms"
+                    className="underline underline-offset-4 hover:text-ink"
+                  />
+                ),
+                privacy: (
+                  <Link
+                    to="/privacy"
+                    className="underline underline-offset-4 hover:text-ink"
+                  />
+                ),
+              }}
+            />
+          </p>
         </>
       )}
     </CardLayout>

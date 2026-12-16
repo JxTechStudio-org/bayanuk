@@ -8,11 +8,15 @@ import { SignInPage } from '@/features/auth/pages/SignInPage'
 import { VerifyPage } from '@/features/auth/pages/VerifyPage'
 import { MyDocumentsPage } from '@/features/documents/pages/MyDocumentsPage'
 import { LandingPage } from '@/features/landing/pages/LandingPage'
+import { PrivacyPage } from '@/features/legal/pages/PrivacyPage'
+import { TermsPage } from '@/features/legal/pages/TermsPage'
 import { queryClient } from './queryClient'
 
 // Every page of the site is listed here: path -> page.
 const router = createBrowserRouter([
   { path: '/', element: <LandingPage /> },
+  { path: '/privacy', element: <PrivacyPage /> },
+  { path: '/terms', element: <TermsPage /> },
   { path: '/d/:id', element: <ProcessingPage /> },
   { path: '/d/:id/result', element: <ResultPage /> },
   { path: '/sign-in', element: <SignInPage /> },
