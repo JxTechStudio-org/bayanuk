@@ -1,8 +1,9 @@
 import { Ban, Clock, EyeOff, Lock, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router-dom'
 
 // From the MVP Definition: section 9 (trust and privacy, retention periods) and section 6 (masking).
-// The retention periods (24 hours for guests, 30 days for signed-in users unless they keep it) were confirmed by the manager.
+// The default retention periods (24 hours for guests, 30 days for signed-in users) were confirmed by the manager.
 const POINTS = [
   { key: 'training', icon: Ban },
   { key: 'masking', icon: EyeOff },
@@ -32,6 +33,12 @@ export function Privacy() {
             </li>
           ))}
         </ul>
+        <Link
+          to="/privacy"
+          className="mt-8 inline-block text-sm font-medium text-teal-light underline underline-offset-4 hover:text-white"
+        >
+          {t('legal.privacy.link')}
+        </Link>
       </div>
     </section>
   )
