@@ -186,3 +186,105 @@ describe('Realistic full contract samples', function () {
             ->not->toContain('SA4410000000123456789012');
     });
 });
+
+// COMPLIANCE: XFER-06. Names and addresses are masked before the text is stored or sent to the
+// AI providers. The employer is a term of the analysis, so its name always stays.
+describe('Names and addresses', function () {
+    it('masks the employee name after its label', function (string $text, string $expected) {
+        expect($this->masker->mask($text))->toBe($expected);
+    })->with([
+        'second party' => ['الطرف الثاني: سارة خالد، الجنسية: سعودية', 'الطرف الثاني: [NAME]، الجنسية: سعودية'],
+        'stops at nationality' => ['الطرف الثاني: محمد خالد العتيبي سعودي الجنسية', 'الطرف الثاني: [NAME] سعودي الجنسية'],
+        'title after the label' => ['الطرف الثاني: السيدة/ نورة سعد', 'الطرف الثاني: السيدة/ [NAME]'],
+        'employee name' => ["اسم الموظف: عبد الله فهد\nالمسمى الوظيفي: محاسب", "اسم الموظف: [NAME]\nالمسمى الوظيفي: محاسب"],
+        'title in the text' => ['السيدة سارة محمد (الطرف الثاني)', 'السيدة [NAME] (الطرف الثاني)'],
+        'english second party' => ['Second Party: John Doe, Iqama: 2098765432', 'Second Party: [NAME], Iqama: [IQAMA]'],
+        'english employee' => ['Employee Name: Ahmed Ali shall report to the manager.', 'Employee Name: [NAME] shall report to the manager.'],
+        'english title' => ['represented by Mr. Khalid Saad, CEO', 'represented by Mr. [NAME], CEO'],
+    ]);
+
+    it('keeps the employer name', function (string $text) {
+        expect($this->masker->mask($text))->toBe($text);
+    })->with([
+        'الطرف الأول: شركة الأمل للتقنية، سجل تجاري',
+        'First Party: Bayanuk Technology Co.',
+        'Company Name: Al Amal Trading',
+        'اسم الشركة: مؤسسة النخبة',
+        'name label under the first party' => "الطرف الأول:\nالاسم: شركة الأمل للتقنية\nالسجل التجاري: 1010",
+        'name label under first party, not a company word' => "الطرف الأول:\nالاسم: الأمل للتقنية",
+        'english name under first party' => "First Party:\nName: Al Amal Trading",
+        'first party on the next line' => "الطرف الأول:\nشركة الأمل للتقنية",
+        'company after an employee label' => 'Employee: Bayanuk Company',
+        'co. after a title' => 'represented by Mr. Amal Co. Ltd',
+        'establishment after the second party' => 'الطرف الثاني: مؤسسة النخبة للمقاولات',
+    ]);
+
+    it('masks a name label in the employee block after the employer block', function () {
+        $text = "الطرف الأول:\nالاسم: شركة الأمل للتقنية\nالطرف الثاني:\nالاسم: سارة خالد";
+
+        expect($this->masker->mask($text))
+            ->toBe("الطرف الأول:\nالاسم: شركة الأمل للتقنية\nالطرف الثاني:\nالاسم: [NAME]");
+    });
+
+    it('masks the employee name on the line after the second party', function () {
+        expect($this->masker->mask("الطرف الثاني:\nسارة خالد\nالجنسية: سعودية"))
+            ->toBe("الطرف الثاني:\n[NAME]\nالجنسية: سعودية");
+    });
+
+    it('reads a details heading as the start of the employee block', function (string $text, string $expected) {
+        expect($this->masker->mask($text))->toBe($expected);
+    })->with([
+        'بيانات الموظف' => ["الطرف الأول:\nالاسم: الأمل للتقنية\nبيانات الموظف\nالاسم: سارة خالد", "الطرف الأول:\nالاسم: الأمل للتقنية\nبيانات الموظف\nالاسم: [NAME]"],
+        'بيانات الطرف الثاني' => ["الطرف الأول:\nالاسم: الأمل للتقنية\nبيانات الطرف الثاني\nالاسم: سارة خالد", "الطرف الأول:\nالاسم: الأمل للتقنية\nبيانات الطرف الثاني\nالاسم: [NAME]"],
+        'Employee Details' => ["First Party:\nName: Al Amal Trading\nEmployee Details\nName: John Smith", "First Party:\nName: Al Amal Trading\nEmployee Details\nName: [NAME]"],
+        'بيانات صاحب العمل keeps the employer' => ["بيانات صاحب العمل\nالاسم: الأمل للتقنية", "بيانات صاحب العمل\nالاسم: الأمل للتقنية"],
+        'Employer Details keeps the employer' => ["Employer Details\nName: Al Amal Trading", "Employer Details\nName: Al Amal Trading"],
+    ]);
+
+    it('reads a party heading alone on its line, without a colon', function (string $text, string $expected) {
+        expect($this->masker->mask($text))->toBe($expected);
+    })->with([
+        'arabic' => ["الطرف الأول\nالاسم: الأمل للتقنية\nالطرف الثاني\nالاسم: سارة خالد", "الطرف الأول\nالاسم: الأمل للتقنية\nالطرف الثاني\nالاسم: [NAME]"],
+        'english' => ["First Party\nName: Al Amal Trading\nSecond Party\nName: John Smith", "First Party\nName: Al Amal Trading\nSecond Party\nName: [NAME]"],
+    ]);
+
+    it('does not take a word with an attached preposition for a name', function (string $text) {
+        expect($this->masker->mask($text))->toBe($text);
+    })->with([
+        'يلتزم الطرف الثاني: بالحضور في الموعد',
+        'الطرف الثاني: للعمل لدى الشركة',
+        'الطرف الثاني: كالمعتاد في كل شهر',
+        'الموظف: لأداء المهام',
+    ]);
+
+    it('still masks names that start with ب, ل or ك', function (string $name) {
+        expect($this->masker->mask("الطرف الثاني: {$name}، الجنسية: سعودية"))->toBe('الطرف الثاني: [NAME]، الجنسية: سعودية');
+    })->with(['بدر سعد', 'لمى خالد', 'كريم علي', 'بلال أحمد']);
+
+    it('does not take a preposition after a label for a name', function (string $text) {
+        expect($this->masker->mask($text))->toBe($text);
+    })->with([
+        'يعمل الموظف: في مقر الشركة',
+        'الموظف: على رأس العمل',
+        'الموظف: من تاريخ المباشرة',
+        'الموظف: لدى الطرف الأول',
+    ]);
+
+    it('leaves the parties in normal sentences alone', function (string $text) {
+        expect($this->masker->mask($text))->toBe($text);
+    })->with([
+        'لا يجوز نقل الطرف الثاني إلا بموافقة كتابية',
+        'يلتزم الطرف الثاني بعدم المنافسة لمدة سنة',
+        'The Employee shall give 30 days notice.',
+    ]);
+
+    it('masks a home address up to the next label', function (string $text, string $expected) {
+        expect($this->masker->mask($text))->toBe($expected);
+    })->with([
+        'arabic' => ['العنوان: حي النرجس، الرياض 13325، جوال: 0551234567', 'العنوان: [ADDRESS]، جوال: [PHONE]'],
+        'national address' => ["العنوان الوطني: RRRD2929\nالراتب: 8000 ريال", "العنوان الوطني: [ADDRESS]\nالراتب: 8000 ريال"],
+        'english' => ['Address: 12 King Fahd Road, Riyadh. Basic salary: 9000 SAR', 'Address: [ADDRESS]. Basic salary: 9000 SAR'],
+        'po box' => ['ص.ب 12345 الرياض', '[ADDRESS] الرياض'],
+        'email address label' => ['Email Address: a@b.co', 'Email Address: [EMAIL]'],
+    ]);
+});
