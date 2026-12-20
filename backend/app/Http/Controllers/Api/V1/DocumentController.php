@@ -255,11 +255,18 @@ class DocumentController extends Controller
         $document = $this->findDocument($id);
         $policy->authorize($request, $document);
 
+        // COMPLIANCE: DATA-05. A rejected document's file is erased at once, and a file can also be gone
+        // from storage. Answer document_not_found instead of a signed URL to nothing, before the audit entry.
+        $disk = Storage::disk('s3');
+        if ($document->original_filename === '' || $document->storage_key === '' || $disk->missing($document->storage_key)) {
+            throw new ApiException('document_not_found', 404);
+        }
+
         // COMPLIANCE: SEC-04
         $audit->record($request->user(), AuditAction::VIEW, AuditDataType::DOCUMENT_FILE, $document->id);
 
         $expiresAt = now()->addMinutes(5);
-        $url = Storage::disk('s3')->temporaryUrl($document->storage_key, $expiresAt);
+        $url = $disk->temporaryUrl($document->storage_key, $expiresAt);
 
         return response()->json([
             'url' => $url,

@@ -3,10 +3,13 @@
 use App\Console\Commands\PurgeExpiredRecords;
 use App\Enums\AuditAction;
 use App\Enums\AuditDataType;
+use App\Enums\DeletionReason;
+use App\Enums\DocumentStatus;
 use App\Models\AuditLog;
 use App\Models\Document;
 use App\Models\User;
 use App\Services\Privacy\AccountDeletionCodes;
+use App\Services\Privacy\DocumentEraser;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -127,6 +130,31 @@ it('does not log a refused request', function () {
     $document = auditDocument($other);
 
     $this->getJson("/api/v1/documents/{$document->id}/file")->assertNotFound();
+
+    expect(AuditLog::query()->count())->toBe(0);
+});
+
+it('answers document_not_found for a rejected document whose content was erased, and logs nothing', function () {
+    // COMPLIANCE: DATA-05. The file is gone, so no signed URL and no view entry.
+    $document = auditDocument($this->user);
+    $document->update(['status' => DocumentStatus::REJECTED, 'status_detail' => 'not_employment_document']);
+    expect(app(DocumentEraser::class)->eraseContent($document, DeletionReason::DOCUMENT_REJECTED))->toBeTrue();
+
+    $this->getJson("/api/v1/documents/{$document->id}/file")
+        ->assertNotFound()
+        ->assertJsonPath('error.code', 'document_not_found')
+        ->assertJsonMissingPath('url');
+
+    expect(AuditLog::query()->count())->toBe(0);
+});
+
+it('answers document_not_found when the stored file is missing, and logs nothing', function () {
+    $document = auditDocument($this->user);
+    Storage::disk('s3')->delete($document->storage_key);
+
+    $this->getJson("/api/v1/documents/{$document->id}/file")
+        ->assertNotFound()
+        ->assertJsonPath('error.code', 'document_not_found');
 
     expect(AuditLog::query()->count())->toBe(0);
 });

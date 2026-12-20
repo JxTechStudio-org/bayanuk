@@ -16,6 +16,8 @@ Section 15 was added for the compliance card (#194): consents and the copy of th
 
 **Change on 2026-12-20 (DATA-05):** a document rejected with `not_employment_document` loses its file and content at once. Its status still answers (`rejected`, `not_employment_document`) for up to 24 hours, then `404`/`410` like any expired document. In `GET /documents` its `original_filename` is `""`. See section 6, "Rejected documents".
 
+**Change on 2026-12-20 (file URL):** `GET /documents/{id}/file` answers `404` `document_not_found` when the file no longer exists (a rejected document, or a file missing from storage), instead of a signed URL to a missing file. See section 9.
+
 ## Checklist
 
 Where each point of the Integration Contract card is covered.
@@ -196,7 +198,7 @@ A document rejected with `not_employment_document` is not kept (COMPLIANCE DATA-
 - `GET /documents/{id}/status` still answers `rejected` with `not_employment_document`, so the frontend shows the reason as before.
 - `expires_at` becomes at most 24 hours from the rejection. After that the document is gone, like any expired one.
 - In `GET /documents`, its `original_filename` is an empty string `""`. The frontend shows a generic label (for example "Rejected document").
-- `GET /documents/{id}/file` still returns a signed URL, but the file behind it no longer exists. The frontend does not offer to open a rejected document.
+- `GET /documents/{id}/file` answers `404` `document_not_found`, because the file no longer exists. The frontend does not offer to open a rejected document.
 - Uploading the same file again within those 24 hours returns the same rejected document, without a new analysis (duplicate rule above). After that it is analyzed again.
 
 ### Status
@@ -302,6 +304,8 @@ Built in the document viewer task.
 GET /api/v1/documents/{id}/file
 → 200 { "url": "...", "expires_at": "2026-11-20T10:05:00Z" }
 ```
+
+**Errors:** when the file no longer exists (a rejected document, whose file is deleted at once, or a file missing from storage), the backend answers `404` `document_not_found` instead of a URL to nothing. It is the same code as for a document that does not exist or is not the user's. The opening is not recorded in the audit log.
 
 ## 10. Magic link sign-in
 
