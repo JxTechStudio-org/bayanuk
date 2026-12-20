@@ -19,9 +19,13 @@ export function Footer() {
             {t('footer.faq')}
           </a>
 
-          <span className="cursor-default">
+          <a href="/privacy" className="transition-colors hover:text-ink">
             {t('footer.privacy')}
-          </span>
+          </a>
+
+          <a href="/terms" className="transition-colors hover:text-ink">
+            {t('footer.terms')}
+          </a>
 
           <span className="cursor-default">
             {t('footer.contact')}
