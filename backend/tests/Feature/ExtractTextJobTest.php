@@ -9,6 +9,7 @@ use App\Services\Extraction\ExtractedPage;
 use App\Services\Extraction\OcrExtractor;
 use App\Services\Extraction\PdfTextExtractor;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
@@ -343,5 +344,33 @@ describe('ExtractText pipeline job', function () {
 
         expect($document->status)->toBe(DocumentStatus::FAILED)
             ->and($document->status_detail)->toBe('file_unreadable');
+    });
+
+    // COMPLIANCE: SEC-06. An error message can quote the contract, so it never reaches the log.
+    it('logs only the document ID and the exception class when extraction fails', function () {
+        $pdfContent = createTestPdfWithPages(1);
+        Storage::disk('s3')->put('documents/leak.pdf', $pdfContent);
+
+        $document = Document::create([
+            'original_filename' => 'leak.pdf',
+            'mime_type' => 'application/pdf',
+            'file_size' => strlen($pdfContent),
+            'sha256' => hash('sha256', $pdfContent),
+            'storage_key' => 'documents/leak.pdf',
+            'page_count' => 1,
+            'status' => DocumentStatus::SCANNING,
+            'expires_at' => now()->addHours(24),
+        ]);
+
+        $mockPdfExtractor = Mockery::mock(PdfTextExtractor::class);
+        $mockPdfExtractor->shouldReceive('extractPage')
+            ->andThrow(new RuntimeException('Cannot parse: الطرف الثاني: سارة خالد'));
+
+        Log::shouldReceive('error')->once()->withArgs(function (string $message, array $context) use ($document): bool {
+            return $message === 'ExtractText failed'
+                && $context === ['document_id' => $document->id, 'exception' => RuntimeException::class];
+        });
+
+        (new ExtractText($document))->handle(pdfExtractor: $mockPdfExtractor);
     });
 });
