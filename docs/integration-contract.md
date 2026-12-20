@@ -10,6 +10,8 @@ All points are agreed by Danah and Jumana. The guest token, magic link, Google s
 
 Sections 13 and 14 were added later, for the result page and the chat. They are agreed by Danah and Jumana too.
 
+Section 15 was added for the compliance card (#194): consents and the copy of the user's data. It needs Jana's approval before the frontend builds on it.
+
 ## Checklist
 
 Where each point of the Integration Contract card is covered.
@@ -30,6 +32,7 @@ Where each point of the Integration Contract card is covered.
 | 12 | Question limit | 8 |
 | 13 | Signed file URLs | 9 |
 | 14 | Frontend mock API | 12 |
+| 15 | Consents and data export | 15 |
 
 ## 1. Base URL
 
@@ -475,6 +478,49 @@ When the answer is not in the document, `answer_found` is `false`, and the front
 
 - `question` is required, up to 500 characters.
 - `answer` is never empty. With `answer_found: false` it is a fixed text in the language of the question: not found, or, for a question that asks for a legal opinion, a suggestion to ask a specialist.
-- Personal identifiers in a question (ID, IBAN, phone, email) are masked, so the history can show `[PHONE]` in place of what the user typed.
+- Personal identifiers in a question (ID, IBAN, phone, email, the name of a person after a label or title, a home address) are masked, so the history can show `[PHONE]` or `[NAME]` in place of what the user typed. The employer's name is never masked.
 - When preparing the document for chat failed, the result still works, and `POST /chat` answers `409 chat_unavailable`. `GET /chat` still answers `200`.
 - A question that ends in an error is not counted.
+
+## 15. Consents and data export
+
+For signed-in users only. A guest gets `401 unauthorized`. COMPLIANCE.md rules CON-02, CON-03, CON-05, RGT-01 and RGT-04.
+
+### Consents
+
+Two optional choices, each given and withdrawn on its own. Neither is given by default, and the frontend never shows one already ticked.
+
+| `purpose` | Meaning |
+| --- | --- |
+| `ai_training` | The user's documents may be used to improve the AI. Not used in the MVP. |
+| `keep_documents` | The user's documents are kept past the usual 30 days. |
+
+```
+GET /api/v1/me/consents
+→ 200 {
+    "consents": [
+      { "purpose": "ai_training", "granted": false, "text_version": null, "granted_at": null, "withdrawn_at": null },
+      { "purpose": "keep_documents", "granted": true, "text_version": "1.0", "granted_at": "2026-12-15T09:00:00+00:00", "withdrawn_at": null }
+    ]
+  }
+
+PUT /api/v1/me/consents/{purpose}
+{ "granted": true }
+→ 200 { "purpose": "keep_documents", "granted": true, "text_version": "1.0", "granted_at": "...", "withdrawn_at": null }
+```
+
+- `granted: false` withdraws the consent at once, with the same call that gave it.
+- `text_version` is the version of the consent text the user saw (`BAYANUK_CONSENT_TEXT_VERSION`). The frontend shows that text next to each choice.
+- Giving a consent that is already given changes nothing.
+- An unknown `purpose` answers `404`. A missing or non-boolean `granted` answers `422 validation_error`.
+- `PATCH /me` with `keep_documents` still works, and records the same consent.
+
+### Data export
+
+```
+GET /api/v1/me/export
+→ 200 application/json, Content-Disposition: attachment; filename="bayanuk-data-2026-12-15.json"
+```
+
+One JSON file with `account`, `consents`, `documents` (with their pages, analyses, terms, findings, feedback and chat), `usage` and `requests`. The files themselves are downloaded from `GET /documents/{id}/file`. Each export is recorded as a request.
+

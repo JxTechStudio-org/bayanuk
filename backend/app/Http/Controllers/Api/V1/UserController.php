@@ -2,10 +2,14 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Enums\ConsentPurpose;
+use App\Enums\DataSubjectRequestType;
 use App\Enums\DeletionReason;
 use App\Exceptions\ApiException;
 use App\Http\Controllers\Controller;
+use App\Models\DataSubjectRequest;
 use App\Models\User;
+use App\Services\Privacy\ConsentRecorder;
 use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -33,15 +37,25 @@ class UserController extends Controller
     }
 
     // PATCH /api/v1/me
-    public function update(Request $request): JsonResponse
+    public function update(Request $request, ConsentRecorder $consents): JsonResponse
     {
         $validated = $request->validate([
             'locale' => 'sometimes|in:ar,en',
             'keep_documents' => 'sometimes|boolean',
         ]);
 
+        /** @var User $user */
         $user = $request->user();
-        $user->update($validated);
+
+        if (array_key_exists('locale', $validated)) {
+            $user->update(['locale' => $validated['locale']]);
+        }
+
+        // keep_documents is a consent: it is recorded and can be withdrawn (COMPLIANCE: CON-03, CON-05).
+        if (array_key_exists('keep_documents', $validated)) {
+            $consents->set($user, ConsentPurpose::KEEP_DOCUMENTS, (bool) $validated['keep_documents'], $request->ip());
+            $user->refresh();
+        }
 
         return response()->json([
             'id' => $user->id,
@@ -71,7 +85,10 @@ class UserController extends Controller
             $deletedDocumentIds[] = $document->id;
         }
 
-        // 2. Write the deletion log and delete the database records (the cascade removes documents,
+        // 2. Log the request (COMPLIANCE: RGT-04). user_id has no foreign key, so the record stays.
+        DataSubjectRequest::recordAnswered($user, DataSubjectRequestType::DELETE);
+
+        // 3. Write the deletion log and delete the database records (the cascade removes documents,
         //    analyses, chunks, chats). usage_events stay, without content, for cost reporting.
         DB::transaction(function () use ($user, $deletedDocumentIds) {
             foreach ($deletedDocumentIds as $documentId) {
@@ -90,7 +107,7 @@ class UserController extends Controller
             $user->delete();
         });
 
-        // 3. End this browser's session (SPA cookie). There are no personal access tokens in this project.
+        // 4. End this browser's session (SPA cookie). There are no personal access tokens in this project.
         Auth::guard('web')->logout();
 
         if ($request->hasSession()) {
