@@ -12,6 +12,10 @@ Sections 13 and 14 were added later, for the result page and the chat. They are 
 
 Section 15 was added for the compliance card (#194): consents and the copy of the user's data. It needs Jana's approval before the frontend builds on it.
 
+**Change on 2026-12-20 (compliance follow-up, RGT-03):** `DELETE /me` now needs a code sent to the user's email (`POST /me/deletion-code`). A `DELETE /me` without a code answers `422`. Three new error codes. See section 15, "Account deletion". Needs Jana's approval, and Bashayer updates the frontend and its mock.
+
+**Change on 2026-12-20 (DATA-05):** a document rejected with `not_employment_document` loses its file and content at once. Its status still answers (`rejected`, `not_employment_document`) for up to 24 hours, then `404`/`410` like any expired document. In `GET /documents` its `original_filename` is `""`. See section 6, "Rejected documents".
+
 ## Checklist
 
 Where each point of the Integration Contract card is covered.
@@ -32,7 +36,7 @@ Where each point of the Integration Contract card is covered.
 | 12 | Question limit | 8 |
 | 13 | Signed file URLs | 9 |
 | 14 | Frontend mock API | 12 |
-| 15 | Consents and data export | 15 |
+| 15 | Consents, data export and account deletion | 15 |
 
 ## 1. Base URL
 
@@ -118,6 +122,9 @@ Every error has the same shape (Technical Plan, section 7). The `code` is the sa
 | Sign-in link expired | 410 | `link_expired` | Section 10 |
 | Sign-in link already used | 410 | `link_used` | Section 10 |
 | Sign-in link token unknown or changed | 400 | `link_invalid` | Section 10 |
+| Account deletion code wrong, or none requested | 400 | `deletion_code_invalid` | Section 15 |
+| Account deletion code expired | 410 | `deletion_code_expired` | Section 15 |
+| Too many wrong account deletion codes | 429 | `deletion_code_attempts_exceeded` | Section 15. The user requests a new code |
 | Unexpected server error | 500 | `server_error` | `message` is general ("Internal server error") and never shows internal details. The frontend shows it with an option to try again |
 
 `validation_error` example. `details` uses Laravel's format: each field with its list of messages.
@@ -181,6 +188,16 @@ A duplicate is the same file (same `sha256`) from the same owner: the user, or t
 ### Daily upload limit
 
 Guests: 2 uploads a day (per device and IP). Signed-in users: 10 a day (Technical Plan, section 6.5). Only a new, distinct document uses an upload. Returning an existing document or retrying a failed one does not.
+
+### Rejected documents
+
+A document rejected with `not_employment_document` is not kept (COMPLIANCE DATA-05): its file, pages and analysis are deleted as soon as it is rejected.
+
+- `GET /documents/{id}/status` still answers `rejected` with `not_employment_document`, so the frontend shows the reason as before.
+- `expires_at` becomes at most 24 hours from the rejection. After that the document is gone, like any expired one.
+- In `GET /documents`, its `original_filename` is an empty string `""`. The frontend shows a generic label (for example "Rejected document").
+- `GET /documents/{id}/file` still returns a signed URL, but the file behind it no longer exists. The frontend does not offer to open a rejected document.
+- Uploading the same file again within those 24 hours returns the same rejected document, without a new analysis (duplicate rule above). After that it is analyzed again.
 
 ### Status
 
@@ -482,9 +499,9 @@ When the answer is not in the document, `answer_found` is `false`, and the front
 - When preparing the document for chat failed, the result still works, and `POST /chat` answers `409 chat_unavailable`. `GET /chat` still answers `200`.
 - A question that ends in an error is not counted.
 
-## 15. Consents and data export
+## 15. Consents, data export and account deletion
 
-For signed-in users only. A guest gets `401 unauthorized`. COMPLIANCE.md rules CON-02, CON-03, CON-05, RGT-01 and RGT-04.
+For signed-in users only. A guest gets `401 unauthorized`. COMPLIANCE.md rules CON-02, CON-03, CON-05, RGT-01, RGT-03 and RGT-04.
 
 ### Consents
 
@@ -524,3 +541,30 @@ GET /api/v1/me/export
 
 One JSON file with `account`, `consents`, `documents` (with their pages, analyses, terms, findings, feedback and chat), `usage` and `requests`. The files themselves are downloaded from `GET /documents/{id}/file`. Each export is recorded as a request.
 
+### Account deletion
+
+Deleting an account needs a one-time code sent to the account's email, so only its owner can do it (COMPLIANCE RGT-03). Two steps:
+
+```
+POST /api/v1/me/deletion-code
+→ 200 { "message": "A confirmation code was sent to your email.", "expires_at": "2026-12-20T10:10:00+00:00" }
+
+DELETE /api/v1/me
+{ "code": "483920" }
+→ 204
+```
+
+- The code has 6 digits and is valid for 10 minutes, once. A new request replaces the previous code.
+- Up to 3 codes per 15 minutes for one user, then `429 too_many_requests`.
+- After 5 wrong codes the code stops working, even the right one: `429 deletion_code_attempts_exceeded`. The frontend offers to send a new code.
+
+| Case | Status | Code |
+| --- | --- | --- |
+| `code` missing or not 6 characters | 422 | `validation_error` |
+| Wrong code, or no code was requested | 400 | `deletion_code_invalid` |
+| Code expired | 410 | `deletion_code_expired` |
+| 5 wrong codes | 429 | `deletion_code_attempts_exceeded` |
+| Too many code requests | 429 | `too_many_requests` |
+| The email could not be sent | 500 | `server_error` |
+
+On `204` the account, its documents and files are deleted and the session ends. The frontend clears its state and goes to the home page.

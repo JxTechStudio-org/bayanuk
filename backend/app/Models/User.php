@@ -45,7 +45,6 @@ class User extends Authenticatable
             'terms_accepted_at' => 'datetime',
             'ai_training_opt_in' => 'boolean',
             'keep_documents' => 'boolean',
-            'deleted_at' => 'datetime',
         ];
     }
 

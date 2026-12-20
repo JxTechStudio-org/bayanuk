@@ -123,9 +123,32 @@ return [
     | Automatic deletion thresholds for documents, analyses, and chat logs.
     |
     */
+    // COMPLIANCE: RET-01 (a period for each category), RET-02 (records:purge-expired runs daily).
+    // Keep docs/compliance/data-map.yaml and backend/README.md in step with these values.
     'retention' => [
         'guest_hours' => (int) env('BAYANUK_GUEST_RETENTION_HOURS', 24),
         'user_days' => (int) env('BAYANUK_USER_RETENTION_DAYS', 30),
+
+        // Sign-in links and account deletion codes, counted from their expiry.
+        'login_token_days' => (int) env('BAYANUK_LOGIN_TOKEN_RETENTION_DAYS', 1),
+
+        // Upload and AI usage rows (limits and cost). user_id is set to null when the account is deleted.
+        'usage_event_days' => (int) env('BAYANUK_USAGE_EVENT_RETENTION_DAYS', 365),
+
+        // Proof of deletions and of rights requests (RET-05, RGT-04).
+        'deletion_log_years' => (int) env('BAYANUK_DELETION_LOG_RETENTION_YEARS', 5),
+        'data_subject_request_years' => (int) env('BAYANUK_DATA_SUBJECT_REQUEST_RETENTION_YEARS', 5),
+
+        // Who viewed, changed or deleted personal data (SEC-04). 365 days by default, waits for Jana's approval.
+        'audit_log_days' => (int) env('BAYANUK_AUDIT_LOG_RETENTION_DAYS', 365),
+    ],
+
+    // The code emailed before an account is deleted (COMPLIANCE: RGT-03).
+    'account_deletion' => [
+        'code_minutes' => (int) env('BAYANUK_DELETION_CODE_MINUTES', 10),
+        'max_attempts' => (int) env('BAYANUK_DELETION_CODE_MAX_ATTEMPTS', 5),
+        'max_codes_per_window' => (int) env('BAYANUK_DELETION_CODE_MAX_REQUESTS', 3),
+        'window_minutes' => (int) env('BAYANUK_DELETION_CODE_WINDOW_MINUTES', 15),
     ],
 
     /*

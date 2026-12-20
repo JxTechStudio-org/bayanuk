@@ -4,10 +4,9 @@ namespace App\Console\Commands;
 
 use App\Enums\DeletionReason;
 use App\Models\Document;
+use App\Services\Privacy\DocumentEraser;
 use Illuminate\Console\Command;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Storage;
 use Throwable;
 
 class PurgeExpiredDocuments extends Command
@@ -28,50 +27,34 @@ class PurgeExpiredDocuments extends Command
 
     /**
      * Execute the console command.
+     * COMPLIANCE: RET-02 (automated deletion), RET-04 (file and rows), RET-05 (logged).
      */
-    public function handle(): int
+    public function handle(DocumentEraser $eraser): int
     {
-        $disk = Storage::disk('s3');
-        $now = now();
-
         $expiredDocuments = Document::query()
-            ->where('expires_at', '<', $now)
+            ->where('expires_at', '<', now())
             ->get();
 
         $purgedCount = 0;
         $failedCount = 0;
 
         foreach ($expiredDocuments as $document) {
-            // 1. Remove storage file from RustFS first
-            if ($document->storage_key !== '' && $disk->exists($document->storage_key)) {
-                $deleted = $disk->delete($document->storage_key);
-                if (! $deleted) {
-                    Log::error("Failed to delete storage file for expired document {$document->id} (key: {$document->storage_key})");
-                    $failedCount++;
-
-                    // Do not delete DB row if storage deletion fails
-                    continue;
-                }
-            }
-
-            // 2. Cascade delete database records and log retention deletion
             try {
-                DB::transaction(function () use ($document) {
-                    DB::table('deletion_logs')->insert([
-                        'document_id' => $document->id,
-                        'reason' => DeletionReason::RETENTION_EXPIRED->value,
-                        'file_deleted' => true,
-                        'deleted_at' => now(),
-                    ]);
-
-                    $document->delete();
-                });
-
-                $purgedCount++;
+                $erased = $eraser->erase($document, DeletionReason::RETENTION_EXPIRED);
             } catch (Throwable $e) {
-                Log::error("Failed to delete database record for expired document {$document->id}: {$e->getMessage()}");
-                $failedCount++;
+                report($e);
+                $erased = false;
             }
+
+            if (! $erased) {
+                // The rows stay when the file could not be removed, and the next run tries again.
+                Log::error("Failed to purge expired document {$document->id}");
+                $failedCount++;
+
+                continue;
+            }
+
+            $purgedCount++;
         }
 
         $this->info("Purged {$purgedCount} expired documents. {$failedCount} failed.");

@@ -168,6 +168,30 @@ The rules come from `COMPLIANCE.md` (card #194). The record of what personal dat
 - Before text is stored or sent to Gemini and Voyage, `PiiMasker` masks national IDs, iqama numbers, IBANs, phones, emails, the names of people after a label or title (`الطرف الثاني:`, `Employee Name:`, `السيد/`, `Mr.`) and home addresses. The employer's name is never masked: it is a term of the analysis.
 - Signed-in users give and withdraw the optional consents (`ai_training`, `keep_documents`) with `PUT /api/v1/me/consents/{purpose}`. Each one is a row in `consents`, with the text version from `BAYANUK_CONSENT_TEXT_VERSION`.
 - `GET /api/v1/me/export` returns a copy of the user's data in JSON. Exports, account deletions and consent withdrawals are logged in `data_subject_requests`.
+- `DELETE /api/v1/me` needs the 6-digit code that `POST /api/v1/me/deletion-code` emails (RGT-03). Only an HMAC of the code is stored. It lasts 10 minutes and stops working after 5 wrong tries (`BAYANUK_DELETION_CODE_*`).
+- Every deletion writes a row in `deletion_logs`: the category of data, when, how (`hard_delete` or `unlink`) and why, never the content (RET-05). Deleting an account is logged too, and its usage rows keep no `user_id`.
+- `audit_logs` records who opened a file, exported, changed the account or consents, or deleted a document or an account, and when (SEC-04). It holds ids only, never content, and the database refuses any update of a row.
+- IP addresses are stored as an HMAC with the app key (`IpHasher`, RET-06), never as plain SHA-256.
+- A document rejected as `not_employment_document` is not kept (DATA-05): its file and everything read from it are deleted at once, its file name is blanked, and only the status row stays, for at most 24 hours, so the frontend can show the reason.
+
+### Retention periods
+
+`records:purge-expired` runs every day at 03:00 Riyadh time and deletes what is past its period. Documents have their own hourly job (`documents:purge-expired`). Every period is in `config/bayanuk.php` (`retention`) and `.env`:
+
+| Data | Kept | Variable |
+| --- | --- | --- |
+| Guest documents | 24 hours | `BAYANUK_GUEST_RETENTION_HOURS` |
+| Signed-in user documents | 30 days | `BAYANUK_USER_RETENTION_DAYS` |
+| Sign-in links and account deletion codes | 1 day after they expire | `BAYANUK_LOGIN_TOKEN_RETENTION_DAYS` |
+| `usage_events` | 1 year | `BAYANUK_USAGE_EVENT_RETENTION_DAYS` |
+| `deletion_logs` | 5 years | `BAYANUK_DELETION_LOG_RETENTION_YEARS` |
+| `data_subject_requests` | 5 years | `BAYANUK_DATA_SUBJECT_REQUEST_RETENTION_YEARS` |
+| `audit_logs` | 365 days (waits for Jana's approval) | `BAYANUK_AUDIT_LOG_RETENTION_DAYS` |
+| Rejected document (`not_employment_document`) | Content deleted at once; status row up to 24 hours | `BAYANUK_GUEST_RETENTION_HOURS` |
+
+Feedback, consents and everything made from a document are deleted with the document or the account. Server backups are not covered here (to_confirm in `docs/compliance/data-map.yaml`). Change a period in the same PR as `data-map.yaml`.
+
+The other compliance drafts are in `docs/compliance/`: `transfer-risk.md`, `dpia.md`, `model-card.md`, `security.md` and `monitoring.md`.
 
 ## Code Quality & Testing
 

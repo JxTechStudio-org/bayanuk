@@ -10,7 +10,9 @@ use App\Models\DocumentPage;
 use App\Models\ExtractedTerm;
 use App\Models\Finding;
 use App\Models\User;
+use App\Services\Privacy\AccountDeletionCodes;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
@@ -143,8 +145,15 @@ it('keeps a record of an account deletion after the account is gone', function (
     $user = privacyUser();
     $this->putJson('/api/v1/me/consents/ai_training', ['granted' => true])->assertOk();
 
-    $this->deleteJson('/api/v1/me')->assertNoContent();
+    $this->deleteJson('/api/v1/me', ['code' => app(AccountDeletionCodes::class)->issue($user)])->assertNoContent();
 
     expect(Consent::query()->where('user_id', $user->id)->exists())->toBeFalse()
         ->and(DataSubjectRequest::query()->where('user_id', $user->id)->sole()->type->value)->toBe('delete');
+});
+
+// COMPLIANCE: DATA-01. An account is deleted for good (RET-04), so users has no soft-delete column
+// kept "just in case".
+it('has no unused deleted_at column on users', function () {
+    expect(Schema::hasColumn('users', 'deleted_at'))->toBeFalse()
+        ->and(Schema::hasColumn('users', 'ai_training_opt_in'))->toBeTrue();
 });

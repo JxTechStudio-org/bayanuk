@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Enums\AuditAction;
+use App\Enums\AuditDataType;
 use App\Enums\DeletionReason;
 use App\Enums\DocumentStatus;
 use App\Exceptions\ApiException;
@@ -12,11 +14,13 @@ use App\Jobs\Pipeline\ScanFile;
 use App\Models\Document;
 use App\Models\UsageEvent;
 use App\Policies\DocumentPolicy;
+use App\Services\Privacy\AuditLogger;
+use App\Services\Privacy\DocumentEraser;
+use App\Services\Privacy\IpHasher;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use RuntimeException;
@@ -139,7 +143,8 @@ class DocumentController extends Controller
             ? (int) config('bayanuk.upload_limits.user_daily_uploads', 10)
             : (int) config('bayanuk.upload_limits.guest_daily_uploads', 2);
 
-        $ipHash = hash('sha256', (string) $request->ip());
+        // COMPLIANCE: RET-06. An HMAC with the app key, never a plain SHA-256 that can be reversed.
+        $ipHash = IpHasher::hash((string) $request->ip());
 
         $uploadsTodayCount = UsageEvent::query()
             ->where('event', 'upload')
@@ -245,10 +250,13 @@ class DocumentController extends Controller
      *
      * Returns a signed URL valid for 5 minutes to view the original file.
      */
-    public function file(Request $request, string $id, DocumentPolicy $policy): JsonResponse
+    public function file(Request $request, string $id, DocumentPolicy $policy, AuditLogger $audit): JsonResponse
     {
         $document = $this->findDocument($id);
         $policy->authorize($request, $document);
+
+        // COMPLIANCE: SEC-04
+        $audit->record($request->user(), AuditAction::VIEW, AuditDataType::DOCUMENT_FILE, $document->id);
 
         $expiresAt = now()->addMinutes(5);
         $url = Storage::disk('s3')->temporaryUrl($document->storage_key, $expiresAt);
@@ -264,34 +272,19 @@ class DocumentController extends Controller
      *
      * Deletes file from RustFS first, cascades database rows, and logs deletion (Database Schema section 7).
      */
-    public function destroy(Request $request, string $id, DocumentPolicy $policy): JsonResponse
+    public function destroy(Request $request, string $id, DocumentPolicy $policy, DocumentEraser $eraser, AuditLogger $audit): JsonResponse
     {
         $document = $this->findDocument($id);
         $policy->authorize($request, $document);
 
-        $disk = Storage::disk('s3');
+        if (! $eraser->erase($document, DeletionReason::USER_REQUEST)) {
+            report(new RuntimeException("Storage deletion failed for document {$document->id}"));
 
-        // 1. Remove file from RustFS storage first
-        if ($document->storage_key !== '' && $disk->exists($document->storage_key)) {
-            $deleted = $disk->delete($document->storage_key);
-            if (! $deleted) {
-                report(new RuntimeException("Storage deletion failed for document {$document->id}"));
-
-                throw new ApiException('server_error', 500);
-            }
+            throw new ApiException('server_error', 500);
         }
 
-        // 2. Cascade delete database records and record in deletion_logs
-        DB::transaction(function () use ($document) {
-            DB::table('deletion_logs')->insert([
-                'document_id' => $document->id,
-                'reason' => DeletionReason::USER_REQUEST->value,
-                'file_deleted' => true,
-                'deleted_at' => now(),
-            ]);
-
-            $document->delete();
-        });
+        // COMPLIANCE: SEC-04
+        $audit->record($request->user(), AuditAction::DELETE, AuditDataType::DOCUMENT, $document->id);
 
         return response()->json(null, 204);
     }

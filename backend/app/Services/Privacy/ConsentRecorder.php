@@ -30,7 +30,7 @@ class ConsentRecorder
                     'text_version' => (string) config('bayanuk.consent_text_version'),
                     'method' => 'api',
                     'granted_at' => now(),
-                    'ip_hash' => $ip === null ? null : hash_hmac('sha256', $ip, (string) config('app.key')),
+                    'ip_hash' => IpHasher::hash($ip),
                 ]);
             }
 
