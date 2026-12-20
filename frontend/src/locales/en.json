@@ -411,6 +411,10 @@
           "title": "Information and documents",
           "body": "Bayanuk processes the PDF documents you upload, along with the text and information extracted from them to provide the analysis and document chat features."
         },
+        "controller": {
+          "title": "Who is responsible for processing your information",
+          "body": "JX Tech Studio operates Bayanuk and determines the purposes and means of processing your information. To provide the service, Bayanuk uses service providers to perform specific tasks, and each provider receives the information necessary to perform its function."
+        },
         "processing": {
           "title": "How information is processed",
           "body": "Personal identifiers such as national ID numbers, iqama numbers, IBANs and phone numbers are intended to be masked before document text is sent to the AI provider. Uploaded documents are not used to train AI models."
@@ -425,7 +429,7 @@
         },
         "retention": {
           "title": "How long information is kept",
-          "body": "By default, guest documents are scheduled for automatic deletion after 24 hours, and documents belonging to signed-in users after 30 days. These periods may be changed through service configuration."
+          "body": "Guest documents are scheduled for automatic deletion after 24 hours, and documents belonging to signed-in users after 30 days. Signed-in users may choose to keep their documents."
         }
       },
       "link": "Read the Privacy Policy"
