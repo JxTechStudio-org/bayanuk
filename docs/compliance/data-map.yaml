@@ -10,7 +10,7 @@ controller:
   name: JX Tech Studio
   contact: info@jxtechstudio.com # the company's official email (Jana)
 dpo:                             # DOC-04: a job title, no personal name, on the same email (Jana)
-  title: to_confirm              # e.g. "Data Protection Officer". The exact title is Jana's choice
+  title: "Data Protection Officer"   # a job title without a personal name (Jana)
   email: info@jxtechstudio.com   # same as controller.contact (Jana)
 registered_in_dgp: false         # DOC-03, BRE-01: not done. Needs a commercial register first. Required before launch (Jana)
 tags: [PD, AI, XFER]

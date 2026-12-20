@@ -33,6 +33,8 @@ Versioned in the repository: `backend/resources/prompts/v1/` (`classify.md`, `ex
 | --- | --- | --- | --- | --- |
 | to_confirm | gemini-3.8-flash | v1 | 6 | to_confirm |
 
+**Attempt on 2026-12-20** (`php artisan bayanuk:eval --delay=30`, gemini-3.8-flash, prompts v1, free API key): all 6 documents stopped with `analysis_failed` / `ai_unavailable`. The cause in the log was `PrismRateLimitedException` (HTTP 429, the Gemini rate limit) on all 5 tries of each document. No accuracy was measured (the command reported 0% with 6 documents unfinished, cost $0), so it is not a result. Run it again when the rate limit has reset, or on the paid tier.
+
 ## Training
 
 No user data is used to train any model (AI-10). See `data-map.yaml`, `ai_features`.
