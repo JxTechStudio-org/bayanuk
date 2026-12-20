@@ -20,8 +20,8 @@ hosting: { provider: Hostinger, product: VPS, city: Vilnius, country: LT, until:
 
 # Before launch (Jana). Each one blocks the launch until it is done.
 pre_launch_conditions:
-  - "Gemini: move from the free tier to the paid tier (the free tier may use inputs to train Google models)"
-  - "Voyage AI: add a payment card, then opt out of training (zero-day retention needs a card on file)"
+  - "Gemini: move to the paid tier. Mandatory: the terms forbid personal information on the free tier. Until then only made-up contracts, never real data, even masked"
+  - "Voyage AI: use a key from dash.voyageai.com, add a payment card, then opt out of training (FAQ and terms section 22: the opt-out needs a payment method on file)"
   - "Accept the DPA of each vendor from the company account (XFER-03 route b, XFER-07)"
   - "Register on the National Data Governance Platform (needs a commercial register first)"
   - "Clean the database of the test documents stored before name masking existed (they are test data only)"
@@ -227,20 +227,27 @@ vendors:                         # VEN-01, VEN-05, XFER-01. Official pages read 
     trains_on_data: "free tier: yes, and humans may review. Paid tier: no"
     zero_retention: "not on the Gemini API (abuse logs stay); Google points to Vertex AI for guaranteed zero retention"
     dpa_signed: false
-    plan: "free until launch; the paid tier is a pre-launch condition (Jana)"
+    unpaid_terms: "Do not submit sensitive, confidential, or personal information to the Unpaid Services."   # terms, section Unpaid Services, How Google Uses Your Data (effective 2026-03-23)
+    plan: "free tier only for made-up test contracts. No real data is sent to it, even masked. Moving to the paid tier is a mandatory pre-launch condition (Jana)"
     sub_processors: to_confirm
     sources:
-      - { url: "https://aistudio.google.com/docs/terms", read_on: 2026-12-20, note: "ai.google.dev/gemini-api/terms redirects here" }
+      - { url: "https://aistudio.google.com/docs/terms", read_on: 2026-12-20, note: "effective 2026-03-23; ai.google.dev/gemini-api/terms redirects here; the unpaid_terms sentence is under Unpaid Services" }
       - { url: "https://aistudio.google.com/docs/logs-policy", read_on: 2026-12-20 }
       - { url: "https://aistudio.google.com/docs/zdr", read_on: 2026-12-20 }
     to_confirm: ["processing region", "days of abuse-monitoring logs", "turn off AI Studio logging on the paid project", "18+ and not-for-consumer-use clauses of the terms"]
   - name: Voyage AI
+    owner: "MongoDB ('Voyage AI is part of MongoDB', mongodb.com/docs/voyageai). The contracting party in the terms is still Voyage AI Innovations, Inc."
     service: embeddings_api
     receives: ["masked page text in chunks", "masked chat questions"]
     country: "not stated; the privacy policy says data may be processed in the United States"
     transfer_basis: dpa          # https://www.voyageai.com/dpa, incorporated in the terms; deemed to sign the SCCs
     retains_data: "after opt-out: discarded right after processing. Before opt-out: not stated"
-    trains_on_data: "yes by default; opt-out in the dashboard needs a payment card and an admin (pre-launch condition)"
+    trains_on_data: "yes by default; opt-out in the dashboard needs a payment method on file and an organization admin (FAQ; terms section 22). Pre-launch condition"
+    # Two kinds of key with different settings: a key from dash.voyageai.com calls api.voyageai.com and uses the
+    # opt-out above. A MongoDB Atlas "model API key" calls ai.mongodb.com, and training is set in the Atlas
+    # organization settings (MongoDB docs); no official page says the payment rule or zero-day retention applies there.
+    # The code calls https://api.voyageai.com/v1 (Prism default, VOYAGEAI_URL not set in config), so it needs a dash.voyageai.com key.
+    api_key_source: to_confirm   # Jumanah checks which key VOYAGE_API_KEY holds (Atlas keys start with "al-")
     zero_retention: "yes, by the opt-out (zero-day retention)"
     dpa_signed: false
     sub_processors: [Amazon Web Services, Google, Baseten Labs, Modal Labs]
@@ -248,24 +255,28 @@ vendors:                         # VEN-01, VEN-05, XFER-01. Official pages read 
       - { url: "https://www.voyageai.com/tos", read_on: 2026-12-20 }
       - { url: "https://www.voyageai.com/privacy", read_on: 2026-12-20 }
       - { url: "https://www.voyageai.com/dpa", read_on: 2026-12-20 }
-      - { url: "https://docs.voyageai.com/docs/faq", read_on: 2026-12-20 }
-    to_confirm: ["processing country", "countries of the sub-processors", "ask legal@voyageai.com to delete what was sent before the opt-out"]
+      - { url: "https://docs.voyageai.com/docs/faq", read_on: 2026-12-20, note: "opt-out needs a payment method and an admin; zero-day retention; a MongoDB company" }
+      - { url: "https://docs.voyageai.com/docs/api-key-and-installation", read_on: 2026-12-20 }
+      - { url: "https://www.mongodb.com/docs/voyageai/management/api-keys/", read_on: 2026-12-20, note: "Atlas model API keys, ai.mongodb.com endpoints" }
+      - { url: "https://www.mongodb.com/docs/voyageai/management/model-training-data/", read_on: 2026-12-20, note: "training setting for Atlas keys is in Atlas organization settings" }
+    to_confirm: ["which key VOYAGE_API_KEY holds (dash.voyageai.com or Atlas)", "if an Atlas key is used: its training setting and whether a payment method is needed", "processing country", "countries of the sub-processors", "ask legal@voyageai.com to delete what was sent before the opt-out"]
   - name: Resend
     service: email
     receives: ["email address", "sign-in link", "account deletion code"]
     country: US                  # account data, logs and email metadata are stored in the US whatever the sending region
     transfer_basis: dpa          # https://resend.com/legal/dpa, binding with the terms; EU SCCs
-    retains_data: "while the account is active (no period stated); deleted within 90 days after it ends. Request bodies are kept in the logs"
+    retains_data: "email and log data: 30 days on the Free, Pro and Scale plans while the account is active (Enterprise: flexible). Remaining data deleted within 90 days after the account ends (DPA Exhibit A). Backups 7 days. The emails and logs hold the sign-in link and the account deletion code"
     trains_on_data: "not stated"
     zero_retention: "not stated"
     dpa_signed: false
     sub_processors: "22 listed at https://resend.com/legal/subprocessors, all USA (including AWS, Anthropic, Datadog, Snowflake)"
     sources:
+      - { url: "https://resend.com/security/gdpr", read_on: 2026-12-20, note: "updated 2026-12-09; section How long is data retained?" }
       - { url: "https://resend.com/legal/privacy-policy", read_on: 2026-12-20 }
       - { url: "https://resend.com/legal/dpa", read_on: 2026-12-20 }
       - { url: "https://resend.com/legal/subprocessors", read_on: 2026-12-20 }
       - { url: "https://resend.com/docs/dashboard/domains/regions.md", read_on: 2026-12-20 }
-    to_confirm: ["retention of logs that hold the email body (the sign-in link and the code)"]
+    to_confirm: ["which Resend plan the company account is on (30 days applies to Free, Pro and Scale)"]
   - name: Google sign-in (OAuth)
     service: identity
     receives: ["the user signs in at Google; Bayanuk receives name, email and Google ID"]
