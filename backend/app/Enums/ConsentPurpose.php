@@ -9,6 +9,8 @@ namespace App\Enums;
 enum ConsentPurpose: string
 {
     // The user's documents may be used to improve the AI. Not used in the MVP.
+    // COMPLIANCE: AI-10. Nothing trains on user data today. Any future training code must read
+    // users.ai_training_opt_in (kept in step by ConsentRecorder) and skip everyone without it.
     case AI_TRAINING = 'ai_training';
 
     // The user's documents are kept past the usual 30 days.

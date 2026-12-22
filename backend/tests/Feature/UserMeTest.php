@@ -3,6 +3,7 @@
 use App\Enums\DeletionReason;
 use App\Models\Document;
 use App\Models\User;
+use App\Services\Privacy\AccountDeletionCodes;
 use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
@@ -148,7 +149,7 @@ it('removes storage files first, writes audit logs, and deletes database records
 
     Sanctum::actingAs($user, ['*'], 'web');
 
-    $response = $this->deleteJson('/api/v1/me');
+    $response = $this->deleteJson('/api/v1/me', ['code' => app(AccountDeletionCodes::class)->issue($user)]);
     $response->assertNoContent(); // 204
 
     // 1. Files are removed from storage
@@ -193,7 +194,7 @@ it('aborts deletion and keeps user account intact if storage deletion fails', fu
 
     Sanctum::actingAs($user, ['*'], 'web');
 
-    $response = $this->deleteJson('/api/v1/me');
+    $response = $this->deleteJson('/api/v1/me', ['code' => app(AccountDeletionCodes::class)->issue($user)]);
     $response->assertStatus(500)
         ->assertJsonPath('error.code', 'server_error');
 
@@ -221,7 +222,7 @@ it('deletes only target user documents and leaves other users untouched', functi
     ]);
 
     Sanctum::actingAs($userA, ['*'], 'web');
-    $this->deleteJson('/api/v1/me')->assertNoContent();
+    $this->deleteJson('/api/v1/me', ['code' => app(AccountDeletionCodes::class)->issue($userA)])->assertNoContent();
 
     $this->assertDatabaseMissing('users', ['id' => $userA->id]);
     $this->assertDatabaseMissing('documents', ['id' => $docA->id]);

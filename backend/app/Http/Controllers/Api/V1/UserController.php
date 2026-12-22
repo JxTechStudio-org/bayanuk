@@ -2,25 +2,33 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Enums\AuditAction;
+use App\Enums\AuditDataType;
 use App\Enums\ConsentPurpose;
 use App\Enums\DataSubjectRequestType;
+use App\Enums\DeletedDataCategory;
+use App\Enums\DeletionMethod;
 use App\Enums\DeletionReason;
 use App\Exceptions\ApiException;
 use App\Http\Controllers\Controller;
 use App\Models\DataSubjectRequest;
+use App\Models\UsageEvent;
 use App\Models\User;
+use App\Services\Privacy\AccountDeletionCodes;
+use App\Services\Privacy\AuditLogger;
 use App\Services\Privacy\ConsentRecorder;
-use Illuminate\Contracts\Filesystem\Filesystem;
+use App\Services\Privacy\DeletionLogger;
+use App\Services\Privacy\DocumentEraser;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 use RuntimeException;
-use Throwable;
 
 class UserController extends Controller
 {
+    public function __construct(private readonly AuditLogger $audit) {}
+
     // GET /api/v1/me
     public function show(Request $request): JsonResponse
     {
@@ -57,6 +65,11 @@ class UserController extends Controller
             $user->refresh();
         }
 
+        // COMPLIANCE: SEC-04
+        if ($validated !== []) {
+            $this->audit->record($user, AuditAction::UPDATE, AuditDataType::ACCOUNT, $user->id);
+        }
+
         return response()->json([
             'id' => $user->id,
             'locale' => $user->locale,
@@ -64,19 +77,38 @@ class UserController extends Controller
         ]);
     }
 
-    // DELETE /api/v1/me
-    public function destroy(Request $request): JsonResponse
+    // POST /api/v1/me/deletion-code
+    // COMPLIANCE: RGT-03. Emails the one-time code that DELETE /me asks for.
+    public function sendDeletionCode(Request $request, AccountDeletionCodes $codes): JsonResponse
     {
         /** @var User $user */
         $user = $request->user();
-        $disk = Storage::disk('s3');
+
+        $code = $codes->send($user);
+
+        return response()->json([
+            'message' => __('messages.deletion_code_sent'),
+            'expires_at' => $code->expires_at->toIso8601String(),
+        ]);
+    }
+
+    // DELETE /api/v1/me
+    public function destroy(Request $request, AccountDeletionCodes $codes, DocumentEraser $eraser, DeletionLogger $deletions): JsonResponse
+    {
+        $validated = $request->validate(['code' => ['required', 'string', 'size:6']]);
+
+        /** @var User $user */
+        $user = $request->user();
+
+        // 0. The code emailed by POST /me/deletion-code proves who is asking (COMPLIANCE: RGT-03).
+        $codes->verify($user, $validated['code']);
 
         // 1. Remove every document file from RustFS first. A database row is only removed after its
         //    file is confirmed gone, so a storage failure stops here and the account stays intact.
         $deletedDocumentIds = [];
 
         foreach ($user->documents as $document) {
-            if (! $this->deleteStoredFile($disk, $document->storage_key)) {
+            if (! $eraser->deleteFile($document)) {
                 report(new RuntimeException("Account deletion stopped: file of document {$document->id} could not be removed."));
 
                 throw new ApiException('server_error', 500);
@@ -88,23 +120,25 @@ class UserController extends Controller
         // 2. Log the request (COMPLIANCE: RGT-04). user_id has no foreign key, so the record stays.
         DataSubjectRequest::recordAnswered($user, DataSubjectRequestType::DELETE);
 
-        // 3. Write the deletion log and delete the database records (the cascade removes documents,
-        //    analyses, chunks, chats). usage_events stay, without content, for cost reporting.
-        DB::transaction(function () use ($user, $deletedDocumentIds) {
+        // 3. Delete the database records and log each deletion (COMPLIANCE: RET-04, RET-05). The cascade
+        //    removes documents, analyses, chunks, chats, feedback, consents and the deletion code.
+        DB::transaction(function () use ($user, $deletedDocumentIds, $deletions) {
             foreach ($deletedDocumentIds as $documentId) {
-                DB::table('deletion_logs')->insert([
-                    'document_id' => $documentId,
-                    'reason' => DeletionReason::ACCOUNT_DELETED->value,
-                    'file_deleted' => true,
-                    'deleted_at' => now(),
-                ]);
+                $deletions->document($documentId, DeletionReason::ACCOUNT_DELETED);
             }
+
+            // Usage rows stay for cost reporting, without the link to the person (deleted after a year).
+            $unlinked = UsageEvent::query()->where('user_id', $user->id)->update(['user_id' => null]);
+            $deletions->record(DeletedDataCategory::USAGE_EVENTS, DeletionReason::ACCOUNT_DELETED, DeletionMethod::UNLINK, $unlinked);
 
             if (config('session.driver') === 'database') {
                 DB::table(config('session.table', 'sessions'))->where('user_id', $user->id)->delete();
             }
 
             $user->delete();
+
+            $deletions->record(DeletedDataCategory::ACCOUNT, DeletionReason::USER_REQUEST);
+            $this->audit->record($user, AuditAction::DELETE, AuditDataType::ACCOUNT, $user->id);
         });
 
         // 4. End this browser's session (SPA cookie). There are no personal access tokens in this project.
@@ -116,23 +150,5 @@ class UserController extends Controller
         }
 
         return response()->json(null, 204);
-    }
-
-    /**
-     * Delete one file and confirm it is gone.
-     */
-    private function deleteStoredFile(Filesystem $disk, ?string $storageKey): bool
-    {
-        if ($storageKey === null || $storageKey === '') {
-            return true;
-        }
-
-        try {
-            return $disk->delete($storageKey) && ! $disk->exists($storageKey);
-        } catch (Throwable $e) {
-            report($e);
-
-            return false;
-        }
     }
 }

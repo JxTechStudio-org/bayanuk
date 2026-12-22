@@ -61,6 +61,18 @@ class PiiMasker
     ];
 
     /**
+     * Verbs that follow the employee's name in a contract: the name ends before them
+     * ("الموظف: سارة تعمل بدوام كامل"). Present tense, both genders. A list, not the ي/ت prefix:
+     * many names start with those letters (يوسف، يزيد، تركي، تهاني). English verbs are lower case
+     * and already end a name.
+     */
+    private const NAME_VERBS = [
+        'يعمل', 'تعمل', 'يلتزم', 'تلتزم', 'يستحق', 'تستحق', 'يتقاضى', 'تتقاضى', 'يباشر', 'تباشر',
+        'يتعهد', 'تتعهد', 'يقر', 'تقر', 'يوافق', 'توافق', 'يقوم', 'تقوم', 'يشغل', 'تشغل', 'يخضع', 'تخضع',
+        'يحصل', 'تحصل', 'يكون', 'تكون', 'يحق', 'يلتحق', 'تلتحق', 'يمنح', 'تمنح', 'يشار', 'تشار', 'يُشار', 'تُشار',
+    ];
+
+    /**
      * A name with one of these words is an organization, never a person: it is never masked.
      */
     private const ORGANIZATION_WORDS = ['شركة', 'مؤسسة', 'company', 'co', 'corporation', 'llc', 'ltd', 'inc', 'est'];
@@ -108,6 +120,7 @@ class PiiMasker
                     // A Latin word in lower case is not part of a name ("Ahmed Ali shall ..."), and neither
                     // is an Arabic word with an attached preposition (بالحضور، للعمل، كالمعتاد، لأداء).
                     if (in_array(mb_strtolower(trim($token, '.')), self::NAME_STOP_WORDS, true)
+                        || $this->isVerb($token)
                         || preg_match('/^[a-z]/', $token) === 1
                         || preg_match('/^(?:[بك]ال|لل|[لب][أإ])/u', $token) === 1) {
                         break;
@@ -129,6 +142,18 @@ class PiiMasker
         }
 
         return $text;
+    }
+
+    /**
+     * True for a verb that ends a name, also with و or ف before it (وتعمل، فيلتزم).
+     */
+    private function isVerb(string $token): bool
+    {
+        // A regex, not trim(): trim() works on bytes, and the bytes of ، are also in ت.
+        $word = preg_replace('/^[.,،]+|[.,،]+$/u', '', $token) ?? $token;
+
+        return in_array($word, self::NAME_VERBS, true)
+            || in_array(preg_replace('/^[وف]/u', '', $word), self::NAME_VERBS, true);
     }
 
     /**

@@ -270,6 +270,36 @@ describe('Names and addresses', function () {
         'الموظف: لدى الطرف الأول',
     ]);
 
+    // A name ends before the first verb: what follows it is a term of the contract, and stays.
+    it('stops the name before a verb', function (string $text, string $expected) {
+        expect($this->masker->mask($text))->toBe($expected);
+    })->with([
+        'تعمل after one word' => ['الموظف: سارة تعمل بدوام كامل', 'الموظف: [NAME] تعمل بدوام كامل'],
+        'تعمل after two words' => ['الطرف الثاني: سارة خالد تعمل بدوام كامل', 'الطرف الثاني: [NAME] تعمل بدوام كامل'],
+        'يعمل' => ['الموظف: محمد خالد يعمل بدوام كامل', 'الموظف: [NAME] يعمل بدوام كامل'],
+        'تلتزم' => ['الموظفة: نورة سعد تلتزم بأنظمة الشركة', 'الموظفة: [NAME] تلتزم بأنظمة الشركة'],
+        'يلتزم' => ['الطرف الثاني: فهد علي يلتزم بساعات العمل', 'الطرف الثاني: [NAME] يلتزم بساعات العمل'],
+        'يستحق' => ['الموظف: عبد الله يستحق راتبا شهريا قدره 8000 ريال', 'الموظف: [NAME] يستحق راتبا شهريا قدره 8000 ريال'],
+        'تستحق' => ['الموظفة: لمى خالد تستحق إجازة سنوية 30 يوما', 'الموظفة: [NAME] تستحق إجازة سنوية 30 يوما'],
+        'يتقاضى' => ['الطرف الثاني: بدر سعد يتقاضى بدل سكن', 'الطرف الثاني: [NAME] يتقاضى بدل سكن'],
+        'تتقاضى' => ['الموظفة: سارة تتقاضى بدل نقل', 'الموظفة: [NAME] تتقاضى بدل نقل'],
+        'يباشر' => ['الموظف: يوسف أحمد يباشر العمل في 2027-01-01', 'الموظف: [NAME] يباشر العمل في 2027-01-01'],
+        'تباشر' => ['المرشحة: تهاني سعد تباشر العمل في 2027-01-01', 'المرشحة: [NAME] تباشر العمل في 2027-01-01'],
+        'verb with و' => ['الطرف الثاني: سارة خالد وتعمل بدوام كامل', 'الطرف الثاني: [NAME] وتعمل بدوام كامل'],
+        'after a title' => ['السيد/ خالد سعد يعمل بدوام كامل', 'السيد/ [NAME] يعمل بدوام كامل'],
+        'english works' => ['Employee: Sara works full time', 'Employee: [NAME] works full time'],
+        'english shall' => ['Second Party: Sara Khalid shall work full time', 'Second Party: [NAME] shall work full time'],
+        'english commits' => ['Employee Name: Fahad Ali commits to the working hours', 'Employee Name: [NAME] commits to the working hours'],
+        'english is entitled' => ['Employee: Lama Khalid is entitled to 30 days of leave', 'Employee: [NAME] is entitled to 30 days of leave'],
+        'english receives' => ['Candidate: Badr Saad receives a housing allowance', 'Candidate: [NAME] receives a housing allowance'],
+        'english starts' => ['Employee: Yousef Ahmed starts work on 2027-01-01', 'Employee: [NAME] starts work on 2027-01-01'],
+    ]);
+
+    // Names that look like verbs (يوسف، يزيد، تركي) are names, and stay masked in full.
+    it('keeps masking names that start like a verb', function (string $name) {
+        expect($this->masker->mask("الطرف الثاني: {$name}، الجنسية: سعودية"))->toBe('الطرف الثاني: [NAME]، الجنسية: سعودية');
+    })->with(['يوسف أحمد', 'يزيد خالد', 'تركي سعد', 'تهاني علي', 'نايف محمد', 'يحيى عمر']);
+
     it('leaves the parties in normal sentences alone', function (string $text) {
         expect($this->masker->mask($text))->toBe($text);
     })->with([

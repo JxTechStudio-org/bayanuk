@@ -64,6 +64,8 @@ Route::prefix('v1')->group(function () {
         Route::get('/me', [UserController::class, 'show']);
         Route::patch('/me', [UserController::class, 'update']);
         Route::delete('/me', [UserController::class, 'destroy']);
+        // COMPLIANCE: RGT-03. The code DELETE /me asks for (Integration Contract section 15).
+        Route::post('/me/deletion-code', [UserController::class, 'sendDeletionCode']);
 
         // Consents and the copy of the user's data (Integration Contract section 15)
         Route::get('/me/consents', [PrivacyController::class, 'consents']);

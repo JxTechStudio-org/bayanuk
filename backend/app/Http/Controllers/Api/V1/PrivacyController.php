@@ -2,11 +2,14 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Enums\AuditAction;
+use App\Enums\AuditDataType;
 use App\Enums\ConsentPurpose;
 use App\Enums\DataSubjectRequestType;
 use App\Http\Controllers\Controller;
 use App\Models\DataSubjectRequest;
 use App\Models\User;
+use App\Services\Privacy\AuditLogger;
 use App\Services\Privacy\ConsentRecorder;
 use App\Services\Privacy\UserDataExporter;
 use Illuminate\Http\JsonResponse;
@@ -17,7 +20,10 @@ use Illuminate\Http\Request;
  */
 class PrivacyController extends Controller
 {
-    public function __construct(private readonly ConsentRecorder $consents) {}
+    public function __construct(
+        private readonly ConsentRecorder $consents,
+        private readonly AuditLogger $audit,
+    ) {}
 
     // GET /api/v1/me/consents
     public function consents(Request $request): JsonResponse
@@ -44,6 +50,7 @@ class PrivacyController extends Controller
         $consentPurpose = ConsentPurpose::from($purpose);
 
         $this->consents->set($user, $consentPurpose, (bool) $validated['granted'], $request->ip());
+        $this->audit->record($user, AuditAction::UPDATE, AuditDataType::CONSENTS, $user->id); // COMPLIANCE: SEC-04
 
         return response()->json($this->consents->state($user, $consentPurpose));
     }
@@ -57,6 +64,7 @@ class PrivacyController extends Controller
 
         $data = $exporter->export($user);
         DataSubjectRequest::recordAnswered($user, DataSubjectRequestType::EXPORT);
+        $this->audit->record($user, AuditAction::EXPORT, AuditDataType::ACCOUNT_DATA, $user->id); // COMPLIANCE: SEC-04
 
         return response()->json($data, 200, [
             'Content-Disposition' => 'attachment; filename="bayanuk-data-'.now()->format('Y-m-d').'.json"',

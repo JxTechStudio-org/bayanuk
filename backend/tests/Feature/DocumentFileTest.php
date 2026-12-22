@@ -112,6 +112,7 @@ it('returns 410 document_expired when document retention period has expired', fu
 
 it('returns 200 with signed url valid for 5 minutes for document guest owner', function () {
     Carbon::setTestNow(now());
+    Storage::disk('s3')->put('documents/contract.pdf', 'pdf');
 
     $guestToken = validGuestTokenForFile();
     $document = Document::create([
@@ -141,6 +142,7 @@ it('returns 200 with signed url valid for 5 minutes for document guest owner', f
 
 it('returns 200 with signed url valid for 5 minutes for authenticated user owner', function () {
     Carbon::setTestNow(now());
+    Storage::disk('s3')->put('documents/contract.pdf', 'pdf');
 
     $user = User::factory()->create(['terms_version' => '1.0', 'terms_accepted_at' => now()]);
     Sanctum::actingAs($user, ['*'], 'web');
