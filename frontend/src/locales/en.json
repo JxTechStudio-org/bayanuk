@@ -359,7 +359,7 @@
     "email": "Your email",
     "send": "Send sign-in link",
     "sending": "Sending...",
-    "consent": "By continuing, you agree to the Terms and the Privacy Policy.",
+    "consent": "By continuing, you agree to the <terms>Terms of Use</terms> and the <privacy>Privacy Policy</privacy>.",
     "errors": {
       "email": "Enter a valid email address.",
       "generic": "We could not complete this. Try again."
@@ -400,6 +400,62 @@
     "googleFailed": {
       "title": "We could not sign you in with Google",
       "body": "Try again, or sign in with an email link."
+    }
+  },
+  "legal": {
+    "draftNotice": "Draft content — pending review and approval by the Bayanuk team.",
+    "privacy": {
+      "title": "Privacy Policy",
+      "sections": {
+        "data": {
+          "title": "Information and documents",
+          "body": "Bayanuk processes the PDF documents you upload, along with the text and information extracted from them to provide the analysis and document chat features."
+        },
+        "controller": {
+          "title": "Who is responsible for processing your information",
+          "body": "JX Tech Studio operates Bayanuk and determines the purposes and means of processing your information. To provide the service, Bayanuk uses service providers to perform specific tasks, and each provider receives the information necessary to perform its function."
+        },
+        "processing": {
+          "title": "How information is processed",
+          "body": "Personal identifiers such as national ID numbers, iqama numbers, IBANs and phone numbers are intended to be masked before document text is sent to the AI provider. Uploaded documents are not used to train AI models."
+        },
+        "storage": {
+          "title": "Storage and security",
+          "body": "Documents are intended to be stored privately and encrypted at rest. Access to stored files is provided through short-lived signed links."
+        },
+        "deletion": {
+          "title": "Deleting your information",
+          "body": "You can request deletion of a document using the delete option. The deletion process removes the stored file and its related document data, including extracted text, analysis and chat history, when the storage deletion succeeds."
+        },
+        "retention": {
+          "title": "How long information is kept",
+          "body": "Guest documents are scheduled for automatic deletion after 24 hours, and documents belonging to signed-in users after 30 days. Signed-in users may choose to keep their documents."
+        }
+      },
+      "link": "Read the Privacy Policy"
+    },
+    "terms": {
+      "title": "Terms of Use",
+      "intro": "These draft terms describe the intended use of Bayanuk. The final terms are subject to review and approval.",
+      "sections": {
+        "service": {
+          "title": "About Bayanuk",
+          "body": "Bayanuk helps users understand job offers and employment contracts by extracting key terms, explaining information and highlighting clauses that may deserve attention."
+        },
+        "aiInformation": {
+          "title": "AI-generated information",
+          "body": "Bayanuk uses artificial intelligence to generate document analysis and answers based on the uploaded document. Results may be incomplete or inaccurate and should be checked against the original document."
+        },
+        "responsibility": {
+          "title": "Using the service",
+          "body": "You should review your original document carefully and not rely on Bayanuk as a substitute for qualified legal advice or a professional assessment."
+        }
+      },
+      "link": "Read the Terms of Use"
+    },
+    "footer": {
+      "privacy": "Privacy Policy",
+      "terms": "Terms of Use"
     }
   },
   "account": {
