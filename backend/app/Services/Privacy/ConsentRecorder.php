@@ -16,6 +16,8 @@ use Illuminate\Support\Facades\DB;
  */
 class ConsentRecorder
 {
+    public function __construct(private readonly DocumentRetention $retention) {}
+
     public function set(User $user, ConsentPurpose $purpose, bool $granted, ?string $ip): ?Consent
     {
         return DB::transaction(function () use ($user, $purpose, $granted, $ip): ?Consent {
@@ -41,6 +43,11 @@ class ConsentRecorder
 
             // The users column mirrors the consent, so the code that reads it stops at once.
             $user->forceFill([$purpose->userColumn() => $granted])->save();
+
+            // COMPLIANCE: RET-03. Both calls change nothing when repeated.
+            if ($purpose === ConsentPurpose::KEEP_DOCUMENTS) {
+                $granted ? $this->retention->keepAll($user) : $this->retention->releaseAll($user);
+            }
 
             return $this->latest($user, $purpose);
         });

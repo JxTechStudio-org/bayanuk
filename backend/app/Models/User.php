@@ -9,8 +9,12 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Carbon;
 use Laravel\Sanctum\HasApiTokens;
 
+/**
+ * @property Carbon|null $last_active_at The last visit, written at most once a day by RecordUserActivity (COMPLIANCE: RET-03).
+ */
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
@@ -45,6 +49,7 @@ class User extends Authenticatable
             'terms_accepted_at' => 'datetime',
             'ai_training_opt_in' => 'boolean',
             'keep_documents' => 'boolean',
+            'last_active_at' => 'datetime',
         ];
     }
 
@@ -54,6 +59,16 @@ class User extends Authenticatable
     protected function email(): Attribute
     {
         return Attribute::make(set: fn (string $value) => mb_strtolower($value));
+    }
+
+    /**
+     * The account with this email, whatever its letter case. Null for an empty email.
+     */
+    public static function findByEmail(string $email): ?self
+    {
+        $email = mb_strtolower(trim($email));
+
+        return $email === '' ? null : self::query()->where('email', $email)->first();
     }
 
     /**

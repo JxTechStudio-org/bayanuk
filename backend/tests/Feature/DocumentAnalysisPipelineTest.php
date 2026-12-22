@@ -169,7 +169,9 @@ it('deletes the file and every record of a rejected document at once, keeping on
         ->assertJsonPath('status_detail', 'not_employment_document');
 });
 
-it('keeps the rejected document unchanged when its file cannot be deleted, so the purge tries again', function () {
+it('keeps the rejected document unchanged when its file cannot be deleted, so the purge tries again', function (bool $kept) {
+    // A kept document (COMPLIANCE: RET-03) has no expiry, and gets one so the purge finds it.
+    $this->document->update(['expires_at' => $kept ? null : now()->addDays(30)]);
     $disk = Mockery::mock(Filesystem::class);
     $disk->shouldReceive('exists')->andReturn(true);
     $disk->shouldReceive('delete')->andReturn(false);
@@ -180,9 +182,10 @@ it('keeps the rejected document unchanged when its file cannot be deleted, so th
 
     $this->document->refresh();
     expect($this->document->status)->toBe(DocumentStatus::REJECTED)
+        ->and($this->document->expires_at)->not->toBeNull()
         ->and(DocumentPage::query()->where('document_id', $this->document->id)->count())->toBe(4)
         ->and(DeletionLog::query()->count())->toBe(0);
-});
+})->with(['usual expiry' => false, 'kept' => true]);
 
 it('retries once on invalid output and continues', function () {
     $this->ai->shouldReceive('classify')->twice()->andReturn(new AIResult(['document_type' => 'cv']), classification());

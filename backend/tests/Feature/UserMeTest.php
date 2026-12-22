@@ -1,6 +1,9 @@
 <?php
 
+use App\Enums\AuditAction;
+use App\Enums\AuditDataType;
 use App\Enums\DeletionReason;
+use App\Models\AuditLog;
 use App\Models\Document;
 use App\Models\User;
 use App\Services\Privacy\AccountDeletionCodes;
@@ -92,6 +95,46 @@ it('rejects invalid locale and non-boolean keep_documents with validation_error 
         ->assertStatus(422)
         ->assertJsonPath('error.code', 'validation_error')
         ->assertJsonStructure(['error' => ['details' => ['keep_documents']]]);
+});
+
+// COMPLIANCE: RGT-01 (correction), SEC-04 (logged, without the name itself)
+it('corrects the name, returns it and logs the change', function () {
+    $user = User::factory()->create(['name' => 'سارا', 'locale' => 'ar'])->fresh();
+    Sanctum::actingAs($user, ['*'], 'web');
+
+    $this->patchJson('/api/v1/me', ['name' => '  سارة العتيبي '])
+        ->assertOk()
+        ->assertExactJson(['id' => $user->id, 'name' => 'سارة العتيبي', 'locale' => 'ar', 'keep_documents' => false]);
+
+    expect($user->fresh()->name)->toBe('سارة العتيبي');
+
+    $log = AuditLog::query()->sole();
+    expect($log->action)->toBe(AuditAction::UPDATE)
+        ->and($log->data_type)->toBe(AuditDataType::ACCOUNT)
+        ->and($log->user_id)->toBe($user->id)
+        ->and(json_encode($log->getAttributes(), JSON_UNESCAPED_UNICODE))->not->toContain('سارة');
+});
+
+it('refuses an empty, too long or non-text name', function (mixed $name) {
+    $user = User::factory()->create(['name' => 'سارة']);
+    Sanctum::actingAs($user, ['*'], 'web');
+
+    $this->patchJson('/api/v1/me', ['name' => $name])
+        ->assertStatus(422)
+        ->assertJsonPath('error.code', 'validation_error')
+        ->assertJsonStructure(['error' => ['details' => ['name']]]);
+
+    expect($user->fresh()->name)->toBe('سارة')
+        ->and(AuditLog::query()->count())->toBe(0);
+})->with(['empty' => '', 'spaces' => '   ', 'null' => null, '121 letters' => str_repeat('س', 121), 'a list' => [['سارة']]]);
+
+it('accepts a name of 120 letters and keeps the name when it is not sent', function () {
+    $user = User::factory()->create();
+    Sanctum::actingAs($user, ['*'], 'web');
+    $name = str_repeat('س', 120);
+
+    $this->patchJson('/api/v1/me', ['name' => $name])->assertOk();
+    $this->patchJson('/api/v1/me', ['locale' => 'en'])->assertOk()->assertJsonPath('name', $name);
 });
 
 // ---------------------------------------------------------------------------------------------

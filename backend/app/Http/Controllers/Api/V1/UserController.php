@@ -48,6 +48,8 @@ class UserController extends Controller
     public function update(Request $request, ConsentRecorder $consents): JsonResponse
     {
         $validated = $request->validate([
+            // COMPLIANCE: RGT-01 (correction). Sent, it cannot be empty; 120 is the size of the column.
+            'name' => 'sometimes|required|string|max:120',
             'locale' => 'sometimes|in:ar,en',
             'keep_documents' => 'sometimes|boolean',
         ]);
@@ -55,9 +57,7 @@ class UserController extends Controller
         /** @var User $user */
         $user = $request->user();
 
-        if (array_key_exists('locale', $validated)) {
-            $user->update(['locale' => $validated['locale']]);
-        }
+        $user->update(array_intersect_key($validated, ['name' => true, 'locale' => true]));
 
         // keep_documents is a consent: it is recorded and can be withdrawn (COMPLIANCE: CON-03, CON-05).
         if (array_key_exists('keep_documents', $validated)) {
@@ -72,6 +72,7 @@ class UserController extends Controller
 
         return response()->json([
             'id' => $user->id,
+            'name' => $user->name,
             'locale' => $user->locale,
             'keep_documents' => $user->keep_documents,
         ]);

@@ -13,14 +13,17 @@ use App\Http\Resources\DocumentResource;
 use App\Jobs\Pipeline\ScanFile;
 use App\Models\Document;
 use App\Models\UsageEvent;
+use App\Models\User;
 use App\Policies\DocumentPolicy;
 use App\Services\Privacy\AuditLogger;
 use App\Services\Privacy\DocumentEraser;
+use App\Services\Privacy\DocumentRetention;
 use App\Services\Privacy\IpHasher;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use RuntimeException;
@@ -69,7 +72,7 @@ class DocumentController extends Controller
      * Accept a document upload (PDF up to 10MB) for guests or authenticated users.
      * Enforces daily AI budget ($2), duplicate file handling, and daily upload limits (guest 2, user 10).
      */
-    public function store(UploadDocumentRequest $request): JsonResponse
+    public function store(UploadDocumentRequest $request, DocumentRetention $retention): JsonResponse
     {
         $user = $request->user();
         $guestToken = $request->header('X-Guest-Token');
@@ -167,10 +170,6 @@ class DocumentController extends Controller
             finfo_close($finfo);
         }
 
-        $expiresAt = $user
-            ? now()->addDays(config('bayanuk.retention.user_days', 30))
-            : now()->addHours(config('bayanuk.retention.guest_hours', 24));
-
         $uuid = (string) Str::uuid();
         $ext = strtolower($file->getClientOriginalExtension());
         $allowedMimes = config('bayanuk.limits.allowed_mimes', ['pdf']);
@@ -182,19 +181,24 @@ class DocumentController extends Controller
 
         Storage::disk('s3')->putFileAs('documents', $file, $filename);
 
-        $document = Document::create([
-            'id' => $uuid,
-            'user_id' => $user?->id,
-            'guest_token_hash' => $guestTokenHash,
-            'original_filename' => $originalFilename,
-            'mime_type' => $mimeType,
-            'file_size' => $fileSize,
-            'sha256' => $sha256,
-            'storage_key' => $storageKey,
-            'status' => DocumentStatus::UPLOADED,
-            'status_detail' => null,
-            'expires_at' => $expiresAt,
-        ]);
+        // The lock waits for a consent changed at the same moment, so the expiry follows it (COMPLIANCE: RET-03).
+        $document = DB::transaction(function () use ($user, $retention, $uuid, $guestTokenHash, $originalFilename, $mimeType, $fileSize, $sha256, $storageKey): Document {
+            $owner = $user === null ? null : User::query()->whereKey($user->id)->sharedLock()->firstOrFail();
+
+            return Document::create([
+                'id' => $uuid,
+                'user_id' => $user?->id,
+                'guest_token_hash' => $guestTokenHash,
+                'original_filename' => $originalFilename,
+                'mime_type' => $mimeType,
+                'file_size' => $fileSize,
+                'sha256' => $sha256,
+                'storage_key' => $storageKey,
+                'status' => DocumentStatus::UPLOADED,
+                'status_detail' => null,
+                'expires_at' => $retention->expiryFor($owner),
+            ]);
+        });
 
         // Record upload usage event
         UsageEvent::create([

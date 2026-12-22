@@ -19,7 +19,7 @@ Users in the Kingdom. Data is hosted in Lithuania and processed by vendors in ot
 ## 4. Necessity and proportionality
 
 - Names, IDs, IBANs, phones, emails and home addresses are masked before the text is stored or sent to an AI vendor (XFER-06). The employer's name is kept, because it is a term of the analysis.
-- Documents are deleted after 24 hours (guests) or 30 days (users). Other records have their own periods (RET-01).
+- Documents are deleted after 24 hours (guests) or 30 days (users). With the `keep_documents` consent they stay until the user deletes them, or until a year without a visit (RET-03). Other records have their own periods (RET-01).
 - No profiling, no automated decision about the person (AI-01 `limited`).
 
 ## 5. Impact and likelihood

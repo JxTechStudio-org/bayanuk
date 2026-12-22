@@ -4,7 +4,7 @@
 
 project: bayanuk
 version: 1
-last_updated: 2026-12-20
+last_updated: 2026-12-22
 role: controller                 # ROLE-01: JX Tech Studio decides the purpose and means
 controller:
   name: JX Tech Studio
@@ -39,12 +39,15 @@ datasets:
       - { name: locale, purpose: service, legal_basis: contract, sensitive: false, required: true }
       - { name: terms_version, purpose: service, legal_basis: contract, sensitive: false, required: true }
       - { name: ai_training_opt_in, purpose: ai_training, legal_basis: consent, sensitive: false, required: false, note: "AI-10: mirror of the ai_training consent, written by ConsentRecorder. Nothing reads it: there is no training (see ai_features)" }
-      - { name: keep_documents, purpose: keep_documents, legal_basis: consent, sensitive: false, required: false, note: "Mirror of the consent. No code applies it to expires_at yet: see keep_documents_retention below" }
+      - { name: keep_documents, purpose: keep_documents, legal_basis: consent, sensitive: false, required: false, note: "Mirror of the consent, applied to documents.expires_at by DocumentRetention: see keep_documents_retention below" }
+      - { name: last_active_at, purpose: keep_documents, legal_basis: consent, sensitive: false, required: true, note: "Last visit to the account, written at most once a day. Only used to delete kept documents after a year without a visit (RET-03)" }
     # DATA-01 (Jana, 2026-12-20): deleted_at dropped (migration 2026_12_20_100003); ai_training_opt_in kept (AI-10).
-    # RET-03: to_confirm, Jana decides. Today keep_documents changes nothing: documents still expire after 30 days.
-    keep_documents_retention:
-      status: to_confirm
-      recommendation: "On consent, set the user's documents to expires_at = null (kept until the user deletes them). On withdrawal, set expires_at = now + 30 days (BAYANUK_USER_RETENTION_DAYS), so nothing is deleted at once. Jana decides what 'keep' means: until the user deletes, or a fixed longer period"
+    keep_documents_retention:    # RET-03
+      status: approved           # Jana, 2026-12-22
+      on_consent: "The user's documents have no expiry (expires_at = null), new ones too: kept until the user deletes them"
+      on_withdrawal: "expires_at = now + 30 days (BAYANUK_USER_RETENTION_DAYS), counted from the withdrawal. Nothing is deleted at once"
+      on_inactivity: "Deleted after 365 days without a visit (BAYANUK_KEPT_DOCUMENTS_INACTIVE_DAYS) by the daily documents:purge-inactive, logged in deletion_logs as account_inactive. The account stays"
+      since: "For accounts opened before 2026-12-22 the year starts when the migration runs: no earlier visit was recorded"
     retention: "account lifetime"
     deletion: "hard delete on DELETE /me, only with the emailed code (RGT-03); logged in deletion_logs as category account. Backups: to_confirm (Jana reviews them on the server)"
 
@@ -64,10 +67,12 @@ datasets:
   - name: data_subject_requests
     classification: restricted
     storage: { provider: Hostinger VPS (PostgreSQL), city: Vilnius, country: LT }
-    subjects: [signed_in_users]
+    subjects: [signed_in_users, guests]
     fields:
-      - { name: user_id, purpose: rights_request_log, legal_basis: legal_obligation, sensitive: false, required: true }
-      - { name: type, purpose: rights_request_log, legal_basis: legal_obligation, sensitive: false, required: true }
+      - { name: user_id, purpose: rights_request_log, legal_basis: legal_obligation, sensitive: false, required: false, note: "null for a guest, or when no account was found. The email address is never stored" }
+      - { name: type, purpose: rights_request_log, legal_basis: legal_obligation, sensitive: false, required: true, note: "export, delete, withdraw_consent, access, correct" }
+      - { name: channel, purpose: rights_request_log, legal_basis: legal_obligation, sensitive: false, required: true, note: "in_app, or email (recorded with requests:record, see rights-requests.md)" }
+      - { name: "received_at, due_at, verified_at, closed_at", purpose: rights_request_log, legal_basis: legal_obligation, sensitive: false, required: true, note: "due_at is 30 days after received_at. verified_at stays null when the identity was not checked, so nothing was carried out" }
     retention: "5 years from received_at (BAYANUK_DATA_SUBJECT_REQUEST_RETENTION_YEARS)"
     deletion: "not deleted with the account (no foreign key, kept as proof, RGT-04); daily records:purge-expired, logged in deletion_logs"
 
@@ -101,8 +106,8 @@ datasets:
       - { name: original_filename, purpose: contract_analysis, legal_basis: contract, sensitive: false, required: true }
       - { name: guest_token_hash, purpose: guest_access, legal_basis: contract, sensitive: false, required: false }
       - { name: sha256, purpose: duplicate_check, legal_basis: contract, sensitive: false, required: true }
-    retention: "24 hours for guests, 30 days for users (config/bayanuk.php retention). The test documents stored before name masking are removed before launch (Jana)"
-    deletion: "hourly documents:purge-expired, DELETE /documents/{id}, DELETE /me; storage object first, then rows (DocumentEraser); logged in deletion_logs. A document rejected as not_employment_document (DATA-05, Jana 2026-12-20): file, pages, chunks, analyses and chat deleted at once, original_filename blanked, only the status row kept for at most 24 hours; logged as document_content / document_rejected"
+    retention: "24 hours for guests, 30 days for users, or until the user deletes them or 365 days without a visit with the keep_documents consent (config/bayanuk.php retention). The test documents stored before name masking are removed before launch (Jana)"
+    deletion: "hourly documents:purge-expired, daily documents:purge-inactive, DELETE /documents/{id}, DELETE /me; storage object first, then rows (DocumentEraser); logged in deletion_logs. A document rejected as not_employment_document (DATA-05, Jana 2026-12-20): file, pages, chunks, analyses and chat deleted at once, original_filename blanked, only the status row kept for at most 24 hours; logged as document_content / document_rejected"
 
   - name: document_pages, document_chunks
     classification: restricted
@@ -175,7 +180,7 @@ datasets:
       - { name: action, purpose: security_audit, legal_basis: legal_obligation, sensitive: false, required: true, note: "view, export, update, delete" }
       - { name: data_type, purpose: security_audit, legal_basis: legal_obligation, sensitive: false, required: true }
       - { name: subject_id, purpose: security_audit, legal_basis: legal_obligation, sensitive: false, required: false, note: "document or account id" }
-    retention: "365 days, the default of BAYANUK_AUDIT_LOG_RETENTION_DAYS: waits for Jana's approval"
+    retention: "365 days (BAYANUK_AUDIT_LOG_RETENTION_DAYS), approved by Jana on 2026-12-22"
     deletion: "daily records:purge-expired, logged. A database trigger refuses any UPDATE"
 
 purposes:
@@ -189,7 +194,7 @@ purposes:
   - { id: abuse_prevention, description: "Rate limits for sign-in links", legal_basis: legitimate_interest, consent_required: false, note: "CON-06 assessment to_confirm" }
   - { id: quality_monitoring, description: "Feedback on results", legal_basis: legitimate_interest, consent_required: false, note: "CON-06 assessment to_confirm" }
   - { id: ai_training, description: "Use documents to improve the AI. Not used in the MVP", legal_basis: consent, consent_required: true }
-  - { id: keep_documents, description: "Keep documents past 30 days", legal_basis: consent, consent_required: true }
+  - { id: keep_documents, description: "Keep documents until the user deletes them, or until a year without a visit", legal_basis: consent, consent_required: true }
   - { id: consent_proof, description: "Prove what the user agreed to and when", legal_basis: legal_obligation, consent_required: false }
   - { id: rights_request_log, description: "Log export, deletion and withdrawal requests", legal_basis: legal_obligation, consent_required: false }
   - { id: deletion_proof, description: "Prove what was deleted, when, how and why", legal_basis: legal_obligation, consent_required: false }
@@ -316,6 +321,7 @@ dpia_required: true              # DOC-02: AI and transfers outside the Kingdom.
 dpia_ref: docs/compliance/dpia.md
 transfer_risk_ref: docs/compliance/transfer-risk.md
 model_card_ref: docs/compliance/model-card.md
+rights_requests_ref: docs/compliance/rights-requests.md
 security_ref: docs/compliance/security.md
 monitoring_ref: docs/compliance/monitoring.md
 security_measures: [tls, masking_before_ai, hashed_tokens, hmac_ip_hashes, owner_check_on_every_document, rate_limits, audit_log, deletion_log, emailed_code_before_account_deletion]

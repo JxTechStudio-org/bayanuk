@@ -27,13 +27,13 @@ Versioned in the repository: `backend/resources/prompts/v1/` (`classify.md`, `ex
 
 ## Evaluation results (`php artisan bayanuk:eval`)
 
-**to_confirm.** The command calls the real AI and uses the daily budget, so it was not run for this draft and no recorded result exists in the repository. Run it and paste the per-field accuracy here, with the date, model and prompt version:
+**No accuracy measured yet.** The command was run once, on 2026-12-20, and the free Gemini tier stopped it (see the attempt below). The results are added here after the move to the paid Gemini tier (Jana, 2026-12-22), with the date, model, prompt version and accuracy of each field:
 
 | Date | Model | Prompts | Documents | Accuracy |
 | --- | --- | --- | --- | --- |
-| to_confirm | gemini-3.8-flash | v1 | 6 | to_confirm |
+| After the move to paid Gemini | gemini-3.8-flash | v1 | 6 | Not measured yet |
 
-**Attempt on 2026-12-20** (`php artisan bayanuk:eval --delay=30`, gemini-3.8-flash, prompts v1, free API key): all 6 documents stopped with `analysis_failed` / `ai_unavailable`. The cause in the log was `PrismRateLimitedException` (HTTP 429, the Gemini rate limit) on all 5 tries of each document. No accuracy was measured (the command reported 0% with 6 documents unfinished, cost $0), so it is not a result. Run it again when the rate limit has reset, or on the paid tier.
+**Attempt on 2026-12-20** (`php artisan bayanuk:eval --delay=30`, gemini-3.8-flash, prompts v1, free API key): all 6 documents stopped with `analysis_failed` / `ai_unavailable`. The cause in the log was `PrismRateLimitedException` (HTTP 429, the Gemini rate limit) on all 5 tries of each document. No accuracy was measured (the command reported 0% with 6 documents unfinished, cost $0), so it is not a result.
 
 ## Training
 
