@@ -135,7 +135,14 @@
   },
   "disclaimer": "Bayanuk provides AI-generated information to help you understand your document. It is not legal advice.",
   "footer": {
-    "studio": "Bayanuk, by JX Tech Studio"
+    "studio": "Bayanuk, by JX Tech Studio",
+    "navigationLabel": "Footer navigation",
+    "home": "Home",
+    "faq": "Frequently asked questions",
+    "privacy": "Privacy",
+    "terms": "Terms of Use",
+    "contact": "Contact us",
+    "copyright": "Bayanuk. All rights reserved."
   },
   "nav": {
     "label": "Page sections",
