@@ -8,9 +8,11 @@ use App\Enums\DocumentLanguage;
 use App\Enums\DocumentStatus;
 use App\Enums\DocumentType;
 use App\Models\Analysis;
+use App\Models\Document;
 use App\Services\AI\AIService;
 use App\Services\AI\Exceptions\InvalidAiOutputException;
 use App\Services\Privacy\DocumentEraser;
+use App\Services\Privacy\DocumentRetention;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -52,9 +54,12 @@ class ClassifyDocument extends AiPipelineJob
             ]);
 
             // COMPLIANCE: DATA-05. Not kept: the file and its content go now, the status row stays.
-            // If the file cannot be removed, the document keeps its normal expiry and the purge retries.
+            // If the file cannot be removed, the document keeps its normal expiry and the purge retries. A
+            // kept document has none (RET-03), so it gets one here.
             if (! app(DocumentEraser::class)->eraseContent($this->document, DeletionReason::DOCUMENT_REJECTED)) {
                 Log::warning("Rejected document {$this->document->id}: file not deleted yet");
+                Document::query()->whereKey($this->document->id)->whereNull('expires_at')
+                    ->update(['expires_at' => app(DocumentRetention::class)->usualUserExpiry()]);
             }
 
             return;

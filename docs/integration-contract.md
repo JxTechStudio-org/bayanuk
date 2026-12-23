@@ -18,6 +18,12 @@ Section 15 was added for the compliance card (#194): consents and the copy of th
 
 **Change on 2026-12-20 (file URL):** `GET /documents/{id}/file` answers `404` `document_not_found` when the file no longer exists (a rejected document, or a file missing from storage), instead of a signed URL to a missing file. See section 9.
 
+**Change on 2026-12-22 (Jana's decisions, RET-03 and RGT-01):** for Bashayer.
+- `expires_at` of a document can be `null`: the user chose to keep their documents, so there is no expiry date to show. It affects `GET /documents` and `GET /documents/{id}`. See section 15, "Consents".
+- `PATCH /me` accepts `name`, and its response now has `name`. See section 15, "Profile".
+- `GET /me/export` has one more field, `account.last_active_at`.
+- The text shown next to the `keep_documents` choice must say what it now does (see section 15).
+
 ## Checklist
 
 Where each point of the Integration Contract card is covered.
@@ -211,7 +217,7 @@ A document rejected with `not_employment_document` is not kept (COMPLIANCE DATA-
 
 - The frontend asks every **2 seconds**.
 - It stops when the status is `ready`, `failed` or `rejected`, or when the answer is `404` (`document_not_found`) or `410` (`document_expired`). It does not retry after a `410`, and shows a translated message.
-- The backend decides when a document expires, from the retention policy (`expires_at`). This contract does not set a duration.
+- The backend decides when a document expires, from the retention policy (`expires_at`, or `null` when the user keeps their documents, section 15). This contract does not set a duration.
 
 ### What the user sees for each status
 
@@ -503,9 +509,23 @@ When the answer is not in the document, `answer_found` is `false`, and the front
 - When preparing the document for chat failed, the result still works, and `POST /chat` answers `409 chat_unavailable`. `GET /chat` still answers `200`.
 - A question that ends in an error is not counted.
 
-## 15. Consents, data export and account deletion
+## 15. Profile, consents, data export and account deletion
 
 For signed-in users only. A guest gets `401 unauthorized`. COMPLIANCE.md rules CON-02, CON-03, CON-05, RGT-01, RGT-03 and RGT-04.
+
+### Profile
+
+The user corrects their name, and changes the language (COMPLIANCE RGT-01):
+
+```
+PATCH /api/v1/me
+{ "name": "سارة العتيبي" }
+→ 200 { "id": "0193...", "name": "سارة العتيبي", "locale": "ar", "keep_documents": false }
+```
+
+- Every field is optional: `name`, `locale` (`ar` or `en`) and `keep_documents`. Only the fields sent are changed.
+- `name` has 1 to 120 characters. Spaces around it are removed. An empty name, only spaces, `null` or more than 120 characters answers `422 validation_error`, with `details.name`.
+- `name` in the response, and in `GET /me`, is `null` for a user who signed in by email and never gave one.
 
 ### Consents
 
@@ -514,7 +534,7 @@ Two optional choices, each given and withdrawn on its own. Neither is given by d
 | `purpose` | Meaning |
 | --- | --- |
 | `ai_training` | The user's documents may be used to improve the AI. Not used in the MVP. |
-| `keep_documents` | The user's documents are kept past the usual 30 days. |
+| `keep_documents` | The user's documents are kept until the user deletes them, or until a year passes without opening the account. |
 
 ```
 GET /api/v1/me/consents
@@ -535,6 +555,9 @@ PUT /api/v1/me/consents/{purpose}
 - Giving a consent that is already given changes nothing.
 - An unknown `purpose` answers `404`. A missing or non-boolean `granted` answers `422 validation_error`.
 - `PATCH /me` with `keep_documents` still works, and records the same consent.
+- Giving `keep_documents` removes the expiry of the user's documents, and of the ones uploaded later: `expires_at` is `null`. A document that already expired does not come back.
+- Withdrawing it deletes nothing at once: `expires_at` becomes 30 days after the withdrawal. The frontend reads the documents again after either change.
+- After a year without a visit, the kept documents are deleted and answer `404 document_not_found`. The account stays.
 
 ### Data export
 

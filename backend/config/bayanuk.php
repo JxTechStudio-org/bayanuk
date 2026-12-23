@@ -129,6 +129,10 @@ return [
         'guest_hours' => (int) env('BAYANUK_GUEST_RETENTION_HOURS', 24),
         'user_days' => (int) env('BAYANUK_USER_RETENTION_DAYS', 30),
 
+        // Documents kept with the keep_documents consent do not expire. They are deleted after this long
+        // without a visit to the account (RET-03, approved by Jana on 2026-12-22).
+        'kept_documents_inactive_days' => (int) env('BAYANUK_KEPT_DOCUMENTS_INACTIVE_DAYS', 365),
+
         // Sign-in links and account deletion codes, counted from their expiry.
         'login_token_days' => (int) env('BAYANUK_LOGIN_TOKEN_RETENTION_DAYS', 1),
 
@@ -139,7 +143,7 @@ return [
         'deletion_log_years' => (int) env('BAYANUK_DELETION_LOG_RETENTION_YEARS', 5),
         'data_subject_request_years' => (int) env('BAYANUK_DATA_SUBJECT_REQUEST_RETENTION_YEARS', 5),
 
-        // Who viewed, changed or deleted personal data (SEC-04). 365 days by default, waits for Jana's approval.
+        // Who viewed, changed or deleted personal data (SEC-04). 365 days, approved by Jana on 2026-12-22.
         'audit_log_days' => (int) env('BAYANUK_AUDIT_LOG_RETENTION_DAYS', 365),
     ],
 

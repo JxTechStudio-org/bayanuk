@@ -6,8 +6,6 @@ use App\Enums\DeletionReason;
 use App\Models\Document;
 use App\Services\Privacy\DocumentEraser;
 use Illuminate\Console\Command;
-use Illuminate\Support\Facades\Log;
-use Throwable;
 
 class PurgeExpiredDocuments extends Command
 {
@@ -27,6 +25,7 @@ class PurgeExpiredDocuments extends Command
 
     /**
      * Execute the console command.
+     * Kept documents have no expires_at: documents:purge-inactive takes care of them (RET-03).
      * COMPLIANCE: RET-02 (automated deletion), RET-04 (file and rows), RET-05 (logged).
      */
     public function handle(DocumentEraser $eraser): int
@@ -35,27 +34,7 @@ class PurgeExpiredDocuments extends Command
             ->where('expires_at', '<', now())
             ->get();
 
-        $purgedCount = 0;
-        $failedCount = 0;
-
-        foreach ($expiredDocuments as $document) {
-            try {
-                $erased = $eraser->erase($document, DeletionReason::RETENTION_EXPIRED);
-            } catch (Throwable $e) {
-                report($e);
-                $erased = false;
-            }
-
-            if (! $erased) {
-                // The rows stay when the file could not be removed, and the next run tries again.
-                Log::error("Failed to purge expired document {$document->id}");
-                $failedCount++;
-
-                continue;
-            }
-
-            $purgedCount++;
-        }
+        [$purgedCount, $failedCount] = $eraser->eraseMany($expiredDocuments, DeletionReason::RETENTION_EXPIRED);
 
         $this->info("Purged {$purgedCount} expired documents. {$failedCount} failed.");
 

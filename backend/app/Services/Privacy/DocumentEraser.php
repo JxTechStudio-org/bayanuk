@@ -6,6 +6,7 @@ use App\Enums\DeletedDataCategory;
 use App\Enums\DeletionReason;
 use App\Models\Document;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Throwable;
 
@@ -37,6 +38,37 @@ class DocumentEraser
     }
 
     /**
+     * Erase each document. One that fails does not stop the others: its rows stay, and the next run
+     * of the purge tries again.
+     *
+     * @param  iterable<Document>  $documents
+     * @return array{int, int} how many were erased, and how many failed
+     */
+    public function eraseMany(iterable $documents, DeletionReason $reason): array
+    {
+        $erasedCount = 0;
+        $failedCount = 0;
+
+        foreach ($documents as $document) {
+            try {
+                $erased = $this->erase($document, $reason);
+            } catch (Throwable $e) {
+                report($e);
+                $erased = false;
+            }
+
+            if ($erased) {
+                $erasedCount++;
+            } else {
+                Log::error("Failed to purge document {$document->id} ({$reason->value})");
+                $failedCount++;
+            }
+        }
+
+        return [$erasedCount, $failedCount];
+    }
+
+    /**
      * Remove the file and everything read from a document, and keep only its status row, without the
      * file name, so the frontend can still show why it was rejected. That row goes with the next
      * purge, at most one guest retention period later. COMPLIANCE: DATA-05.
@@ -60,7 +92,7 @@ class DocumentEraser
 
             $document->update([
                 'original_filename' => '',
-                'expires_at' => $document->expires_at->min($latestExpiry),
+                'expires_at' => $document->expires_at?->min($latestExpiry) ?? $latestExpiry,
             ]);
 
             $this->deletions->record(DeletedDataCategory::DOCUMENT_CONTENT, $reason, documentId: $document->id, fileDeleted: true);
