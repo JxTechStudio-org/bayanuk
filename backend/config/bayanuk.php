@@ -133,6 +133,10 @@ return [
         // without a visit to the account (RET-03, approved by Jana on 2026-12-22).
         'kept_documents_inactive_days' => (int) env('BAYANUK_KEPT_DOCUMENTS_INACTIVE_DAYS', 365),
 
+        // The user is warned by email this long before that deletion, and nothing is deleted sooner after
+        // the email (RET-03, approved by Jana on 2026-12-23).
+        'kept_documents_warning_days' => (int) env('BAYANUK_KEPT_DOCUMENTS_WARNING_DAYS', 30),
+
         // Sign-in links and account deletion codes, counted from their expiry.
         'login_token_days' => (int) env('BAYANUK_LOGIN_TOKEN_RETENTION_DAYS', 1),
 

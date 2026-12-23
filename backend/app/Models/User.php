@@ -14,6 +14,7 @@ use Laravel\Sanctum\HasApiTokens;
 
 /**
  * @property Carbon|null $last_active_at The last visit, written at most once a day by RecordUserActivity (COMPLIANCE: RET-03).
+ * @property Carbon|null $kept_documents_warned_at The last email before the deletion of kept documents, void after a later visit (COMPLIANCE: RET-03).
  */
 class User extends Authenticatable
 {
@@ -50,6 +51,7 @@ class User extends Authenticatable
             'ai_training_opt_in' => 'boolean',
             'keep_documents' => 'boolean',
             'last_active_at' => 'datetime',
+            'kept_documents_warned_at' => 'datetime',
         ];
     }
 

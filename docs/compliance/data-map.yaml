@@ -40,13 +40,15 @@ datasets:
       - { name: terms_version, purpose: service, legal_basis: contract, sensitive: false, required: true }
       - { name: ai_training_opt_in, purpose: ai_training, legal_basis: consent, sensitive: false, required: false, note: "AI-10: mirror of the ai_training consent, written by ConsentRecorder. Nothing reads it: there is no training (see ai_features)" }
       - { name: keep_documents, purpose: keep_documents, legal_basis: consent, sensitive: false, required: false, note: "Mirror of the consent, applied to documents.expires_at by DocumentRetention: see keep_documents_retention below" }
-      - { name: last_active_at, purpose: keep_documents, legal_basis: consent, sensitive: false, required: true, note: "Last visit to the account, written at most once a day. Only used to delete kept documents after a year without a visit (RET-03)" }
+      - { name: last_active_at, purpose: keep_documents, legal_basis: consent, sensitive: false, required: true, note: "Last visit to the account, written at most once a day. Only used to warn the user and delete kept documents after a year without a visit (RET-03)" }
+      - { name: kept_documents_warned_at, purpose: keep_documents, legal_basis: consent, sensitive: false, required: false, note: "When the email before that deletion was sent. Void after a later visit (RET-03, Jana 2026-12-23)" }
     # DATA-01 (Jana, 2026-12-20): deleted_at dropped (migration 2026_12_20_100003); ai_training_opt_in kept (AI-10).
     keep_documents_retention:    # RET-03
-      status: approved           # Jana, 2026-12-22
+      status: approved           # Jana, 2026-12-22; warning email: Jana, 2026-12-23
       on_consent: "The user's documents have no expiry (expires_at = null), new ones too: kept until the user deletes them"
       on_withdrawal: "expires_at = now + 30 days (BAYANUK_USER_RETENTION_DAYS), counted from the withdrawal. Nothing is deleted at once"
       on_inactivity: "Deleted after 365 days without a visit (BAYANUK_KEPT_DOCUMENTS_INACTIVE_DAYS) by the daily documents:purge-inactive, logged in deletion_logs as account_inactive. The account stays"
+      warning: "RET-03 (Jana, 2026-12-23): one email in Arabic with the deletion date after 335 days without a visit (documents:warn-inactive, every day at 09:00 Riyadh), 30 days before the deletion (BAYANUK_KEPT_DOCUMENTS_WARNING_DAYS). A visit cancels it and the year starts again. Nothing is deleted before 30 days have passed since the email: if it cannot be sent, the documents stay and the next day tries again"
       since: "For accounts opened before 2026-12-22 the year starts when the migration runs: no earlier visit was recorded"
     retention: "account lifetime"
     deletion: "hard delete on DELETE /me, only with the emailed code (RGT-03); logged in deletion_logs as category account. Backups: to_confirm (Jana reviews them on the server)"
@@ -106,7 +108,7 @@ datasets:
       - { name: original_filename, purpose: contract_analysis, legal_basis: contract, sensitive: false, required: true }
       - { name: guest_token_hash, purpose: guest_access, legal_basis: contract, sensitive: false, required: false }
       - { name: sha256, purpose: duplicate_check, legal_basis: contract, sensitive: false, required: true }
-    retention: "24 hours for guests, 30 days for users, or until the user deletes them or 365 days without a visit with the keep_documents consent (config/bayanuk.php retention). The test documents stored before name masking are removed before launch (Jana)"
+    retention: "24 hours for guests, 30 days for users, or until the user deletes them or 365 days without a visit (after a warning email 30 days before, RET-03) with the keep_documents consent. A guest document moved to an account at sign-in gets 30 days from the sign-in, or no expiry with the consent (RET-01, Jana 2026-12-23) (config/bayanuk.php retention). The test documents stored before name masking are removed before launch (Jana)"
     deletion: "hourly documents:purge-expired, daily documents:purge-inactive, DELETE /documents/{id}, DELETE /me; storage object first, then rows (DocumentEraser); logged in deletion_logs. A document rejected as not_employment_document (DATA-05, Jana 2026-12-20): file, pages, chunks, analyses and chat deleted at once, original_filename blanked, only the status row kept for at most 24 hours; logged as document_content / document_rejected"
 
   - name: document_pages, document_chunks
@@ -267,7 +269,7 @@ vendors:                         # VEN-01, VEN-05, XFER-01. Official pages read 
     to_confirm: ["which key VOYAGE_API_KEY holds (dash.voyageai.com or Atlas)", "if an Atlas key is used: its training setting and whether a payment method is needed", "processing country", "countries of the sub-processors", "ask legal@voyageai.com to delete what was sent before the opt-out"]
   - name: Resend
     service: email
-    receives: ["email address", "sign-in link", "account deletion code"]
+    receives: ["email address", "sign-in link", "account deletion code", "warning before the deletion of kept documents (date only, no document names)"]
     country: US                  # account data, logs and email metadata are stored in the US whatever the sending region
     transfer_basis: dpa          # https://resend.com/legal/dpa, binding with the terms; EU SCCs
     retains_data: "email and log data: 30 days on the Free, Pro and Scale plans while the account is active (Enterprise: flexible). Remaining data deleted within 90 days after the account ends (DPA Exhibit A). Backups 7 days. The emails and logs hold the sign-in link and the account deletion code"

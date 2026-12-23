@@ -30,4 +30,5 @@ return [
     'signed_out' => 'تم تسجيل الخروج بنجاح.',
     'deletion_code_subject' => 'رمز تأكيد حذف حسابك في بيانك',
     'deletion_code_sent' => 'تم إرسال رمز التأكيد إلى بريدك الإلكتروني.',
+    'kept_documents_warning_subject' => 'مستنداتك المحفوظة في بيانك ستُحذف بعد :days يومًا',
 ];

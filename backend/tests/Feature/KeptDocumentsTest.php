@@ -44,6 +44,12 @@ function lastActive(User $user, DateTimeInterface $at): void
     User::query()->whereKey($user->id)->update(['last_active_at' => $at]);
 }
 
+/** The email sent before the deletion (KeptDocumentsWarningTest), long enough ago. */
+function warned(User $user): void
+{
+    User::query()->whereKey($user->id)->update(['kept_documents_warned_at' => now()->subDays(30)]);
+}
+
 describe('consent', function () {
     it('stops the expiry of the user documents only, when the consent is given', function (string $method, string $url, array $body) {
         $mine = keptDocument($this->user, ['expires_at' => now()->addDays(3)]);
@@ -121,16 +127,50 @@ describe('new documents', function () {
         expect(Document::findOrFail($id)->expires_at->equalTo(now()->addDays(30)))->toBeTrue();
     });
 
-    it('keeps the guest documents claimed at sign-in only with the consent', function (bool $keeps) {
+    describe('claimed from a guest', function () {
         $token = str_repeat('g', 64);
-        $document = Document::factory()->asGuest()->create(['guest_token_hash' => hash('sha256', $token)]);
-        $this->user->forceFill(['keep_documents' => $keeps])->save();
+        $guestDocument = fn (array $attributes = []): Document => Document::factory()->asGuest()
+            ->create(['guest_token_hash' => hash('sha256', $token), ...$attributes]);
 
-        app(GuestDocumentClaimer::class)->claim($this->user, $token);
+        it('lasts 30 days from the sign-in, like any user document', function () use ($token, $guestDocument) {
+            // COMPLIANCE: RET-01 (Jana, 2026-12-23)
+            $document = $guestDocument(['created_at' => now()->subHours(20), 'expires_at' => now()->addHours(4)]);
+            $older = keptDocument($this->user, ['expires_at' => now()->addDays(3)]);
+            $otherGuest = Document::factory()->asGuest()->create();
 
-        expect($document->fresh()->user_id)->toBe($this->user->id)
-            ->and($document->fresh()->expires_at === null)->toBe($keeps);
-    })->with([true, false]);
+            expect(app(GuestDocumentClaimer::class)->claim($this->user, $token))->toBe(1);
+
+            expect($document->fresh()->user_id)->toBe($this->user->id)
+                ->and($document->fresh()->expires_at->equalTo(now()->addDays(30)))->toBeTrue()
+                // Only the claimed ones: a sign-in does not extend the documents the user already had.
+                ->and($older->fresh()->expires_at->equalTo(now()->addDays(3)))->toBeTrue()
+                ->and($otherGuest->fresh()->expires_at->equalTo(now()->addHours(24)))->toBeTrue();
+        });
+
+        it('has no expiry when the user keeps documents', function () use ($token, $guestDocument) {
+            $document = $guestDocument();
+            $this->user->forceFill(['keep_documents' => true])->save();
+
+            app(GuestDocumentClaimer::class)->claim($this->user, $token);
+
+            expect($document->fresh()->user_id)->toBe($this->user->id)
+                ->and($document->fresh()->expires_at)->toBeNull();
+        });
+
+        it('does not extend a document that expired or was rejected as not a contract', function (bool $keeps) use ($token, $guestDocument) {
+            // COMPLIANCE: DATA-05
+            $expired = $guestDocument(['expires_at' => now()->subMinute()]);
+            $rejected = $guestDocument([
+                'status' => DocumentStatus::REJECTED, 'status_detail' => 'not_employment_document', 'expires_at' => now()->addHours(5),
+            ]);
+            $this->user->forceFill(['keep_documents' => $keeps])->save();
+
+            app(GuestDocumentClaimer::class)->claim($this->user, $token);
+
+            expect($expired->fresh()->expires_at->equalTo(now()->subMinute()))->toBeTrue()
+                ->and($rejected->fresh()->expires_at->equalTo(now()->addHours(5)))->toBeTrue();
+        })->with(['with the consent' => true, 'without the consent' => false]);
+    });
 
     it('still deletes a rejected document within a day', function () {
         // COMPLIANCE: DATA-05
@@ -176,6 +216,7 @@ describe('purge after a year without a visit', function () {
     it('deletes the kept documents and logs why', function () {
         $document = keptDocument($this->user);
         lastActive($this->user, now()->subDays(365)->subMinute());
+        warned($this->user);
 
         $this->artisan(PurgeInactiveDocuments::class)->assertSuccessful();
 
@@ -192,6 +233,7 @@ describe('purge after a year without a visit', function () {
     it('leaves the documents of someone who visited within the year', function () {
         $document = keptDocument($this->user, ['created_at' => now()->subYears(3)]);
         lastActive($this->user, now()->subDays(364));
+        warned($this->user);
 
         $this->artisan(PurgeInactiveDocuments::class)->assertSuccessful();
         $this->artisan('documents:purge-expired')->assertSuccessful();
@@ -200,9 +242,10 @@ describe('purge after a year without a visit', function () {
     });
 
     it('reads the period from the config', function () {
-        config(['bayanuk.retention.kept_documents_inactive_days' => 10]);
+        config(['bayanuk.retention.kept_documents_inactive_days' => 40]);
         $document = keptDocument($this->user);
-        lastActive($this->user, now()->subDays(11));
+        lastActive($this->user, now()->subDays(41));
+        warned($this->user);
 
         $this->artisan(PurgeInactiveDocuments::class)->assertSuccessful();
 
@@ -212,6 +255,7 @@ describe('purge after a year without a visit', function () {
     it('keeps the rows when the file cannot be deleted', function () {
         $document = keptDocument($this->user);
         lastActive($this->user, now()->subDays(400));
+        warned($this->user);
         $disk = Mockery::mock(Storage::disk('s3'))->makePartial();
         $disk->shouldReceive('delete')->andReturn(false);
         Storage::set('s3', $disk);

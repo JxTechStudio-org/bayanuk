@@ -34,7 +34,9 @@ The command compares the address with the email of the account and refuses any o
 
 The person who confirmed owns the email, so they can always sign in with a link sent to it. Ask them to do it in the app: export, name, consents, deletion. That keeps the logs (`audit_logs`, `deletion_logs`) complete. There is no command that does it for them. For `access`, answer from `data-map.yaml`.
 
-**A guest** has no account to check, and nothing links an email to a guest upload. Answer that guest documents are deleted automatically after 24 hours, and close the request as not carried out.
+**A guest** has no account to check, and nothing links an email to a guest upload. Answer that guest documents are deleted automatically after 24 hours, and close the request as not carried out. If the person signed in after the upload, the documents moved to their account and last 30 days from that sign-in (RET-01, Jana 2026-12-23): treat it as a request from a user.
+
+**A reply to the warning email** (sent 30 days before the kept documents of an inactive user are deleted, RET-03, Jana 2026-12-23): to keep the documents, the person only has to sign in. An email reply does not stop the deletion.
 
 ## 4. Close it, the day it is answered
 
