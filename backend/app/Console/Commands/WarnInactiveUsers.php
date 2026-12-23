@@ -7,6 +7,7 @@ use Illuminate\Console\Command;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Traits\Localizable;
 use Resend\Laravel\Facades\Resend;
 use Throwable;
 
@@ -17,6 +18,8 @@ use Throwable;
  */
 class WarnInactiveUsers extends Command
 {
+    use Localizable;
+
     protected $signature = 'documents:warn-inactive';
 
     protected $description = 'Email the users whose kept documents will soon be deleted because they have not opened their account';
@@ -40,7 +43,9 @@ class WarnInactiveUsers extends Command
                 try {
                     // A late email still gives the full warning period.
                     $deletionDate = now()->addDays($warningDays)->max($user->last_active_at?->addDays($inactiveDays));
-                    $this->send($user, $warningDays, $deletionDate);
+                    // In the user's language, and Arabic without a valid one. The view reads app()->getLocale().
+                    $locale = in_array($user->locale, ['ar', 'en'], true) ? $user->locale : 'ar';
+                    $this->withLocale($locale, fn () => $this->send($user, $warningDays, $deletionDate));
                     // Saved only after the email was accepted. Straight to the table: updated_at stays.
                     User::query()->whereKey($user->id)->toBase()->update(['kept_documents_warned_at' => now()]);
                     $sent++;
@@ -64,10 +69,10 @@ class WarnInactiveUsers extends Command
         Resend::emails()->send([
             'from' => config('mail.from.name').' <'.config('mail.from.address').'>',
             'to' => [$user->email],
-            'subject' => __('messages.kept_documents_warning_subject', ['days' => $days], 'ar'),
+            'subject' => __('messages.kept_documents_warning_subject', ['days' => $days]),
             'html' => view('emails.kept-documents-warning', [
                 'days' => $days,
-                'date' => $deletionDate->copy()->timezone('Asia/Riyadh')->locale('ar')->translatedFormat('j F Y'),
+                'date' => $deletionDate->copy()->timezone('Asia/Riyadh')->locale(app()->getLocale())->translatedFormat('j F Y'),
                 'url' => rtrim((string) config('app.frontend_url'), '/').'/sign-in',
             ])->render(),
         ]);

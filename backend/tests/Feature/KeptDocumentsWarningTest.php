@@ -8,6 +8,7 @@ use App\Models\User;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
@@ -56,7 +57,7 @@ function runDaily(int $days): void
     }
 }
 
-it('emails the user in Arabic with the deletion date after 335 days', function () {
+it('emails the user once 335 days have passed, with the deletion date', function () {
     $user = inactiveUser(335);
 
     $this->artisan(WarnInactiveUsers::class)->assertSuccessful();
@@ -71,6 +72,67 @@ it('emails the user in Arabic with the deletion date after 335 days', function (
         // Names of documents can hold personal data, so the email does not list them.
         ->and($email['html'])->not->toContain('عقد سارة')
         ->and($user->fresh()->kept_documents_warned_at->equalTo(now()))->toBeTrue();
+});
+
+describe('language of the email', function () {
+    $isArabic = function (array $email): void {
+        expect($email['subject'])->toBe('مستنداتك المحفوظة في بيانك ستُحذف بعد 30 يومًا')
+            ->and($email['html'])->toContain('<html lang="ar" dir="rtl">')
+            ->and($email['html'])->toContain('مستنداتك المحفوظة ستُحذف قريبًا')
+            ->and($email['html'])->toContain('22 يناير 2027')
+            ->and($email['html'])->toContain('>تسجيل الدخول</a>')
+            ->and($email['html'])->not->toContain('January');
+    };
+
+    it('is English, left to right, for an English user', function () {
+        inactiveUser(335)->update(['locale' => 'en']);
+
+        $this->artisan(WarnInactiveUsers::class)->assertSuccessful();
+
+        $email = $this->resend->sent[0];
+        expect($email['subject'])->toBe('Your kept documents in Bayanuk will be deleted in 30 days')
+            ->and($email['html'])->toContain('<html lang="en" dir="ltr">')
+            ->and($email['html'])->toContain('22 January 2027')
+            ->and($email['html'])->toContain('>Sign in</a>')
+            // Only the name in the header is in Arabic, as in the other emails.
+            ->and(preg_match('/\p{Arabic}/u', str_replace('بيانك | Bayanuk', '', $email['html'])))->toBe(0);
+    });
+
+    it('is Arabic, right to left, for an Arabic user, whatever the language of the server', function (string $appLocale) use ($isArabic) {
+        app()->setLocale($appLocale);
+        inactiveUser(335)->update(['locale' => 'ar']);
+
+        $this->artisan(WarnInactiveUsers::class)->assertSuccessful();
+
+        $isArabic($this->resend->sent[0]);
+        expect(app()->getLocale())->toBe($appLocale);
+    })->with(['ar', 'en']);
+
+    it('is Arabic for a user without a valid locale', function (?string $locale) use ($isArabic) {
+        // The database refuses these values today. The constraint comes back with the test transaction.
+        DB::statement('ALTER TABLE users DROP CONSTRAINT users_locale_check');
+        DB::statement('ALTER TABLE users ALTER COLUMN locale DROP NOT NULL');
+        app()->setLocale('en');
+        $user = inactiveUser(335);
+        DB::table('users')->where('id', $user->id)->update(['locale' => $locale]);
+
+        $this->artisan(WarnInactiveUsers::class)->assertSuccessful();
+
+        $isArabic($this->resend->sent[0]);
+    })->with(['none' => null, 'empty' => '', 'another language' => 'fr']);
+
+    it('follows each user in the same run', function () {
+        inactiveUser(335)->update(['locale' => 'en']);
+        $arabic = User::factory()->create(['email' => 'noura@example.test', 'locale' => 'ar']);
+        User::query()->whereKey($arabic->id)->update(['last_active_at' => now()->subDays(340)]);
+        Document::factory()->for($arabic)->create(['expires_at' => null]);
+
+        $this->artisan(WarnInactiveUsers::class)->assertSuccessful();
+
+        $subjects = collect($this->resend->sent)->mapWithKeys(fn (array $email) => [$email['to'][0] => $email['subject']]);
+        expect($subjects['sara@example.test'])->toStartWith('Your kept documents')
+            ->and($subjects['noura@example.test'])->toStartWith('مستنداتك');
+    });
 });
 
 it('sends the email once, not every day', function () {

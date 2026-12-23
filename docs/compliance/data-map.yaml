@@ -48,7 +48,7 @@ datasets:
       on_consent: "The user's documents have no expiry (expires_at = null), new ones too: kept until the user deletes them"
       on_withdrawal: "expires_at = now + 30 days (BAYANUK_USER_RETENTION_DAYS), counted from the withdrawal. Nothing is deleted at once"
       on_inactivity: "Deleted after 365 days without a visit (BAYANUK_KEPT_DOCUMENTS_INACTIVE_DAYS) by the daily documents:purge-inactive, logged in deletion_logs as account_inactive. The account stays"
-      warning: "RET-03 (Jana, 2026-12-23): one email in Arabic with the deletion date after 335 days without a visit (documents:warn-inactive, every day at 09:00 Riyadh), 30 days before the deletion (BAYANUK_KEPT_DOCUMENTS_WARNING_DAYS). A visit cancels it and the year starts again. Nothing is deleted before 30 days have passed since the email: if it cannot be sent, the documents stay and the next day tries again"
+      warning: "RET-03 (Jana, 2026-12-23): one email in the user's language (users.locale) with the deletion date after 335 days without a visit (documents:warn-inactive, every day at 09:00 Riyadh), 30 days before the deletion (BAYANUK_KEPT_DOCUMENTS_WARNING_DAYS). A visit cancels it and the year starts again. Nothing is deleted before 30 days have passed since the email: if it cannot be sent, the documents stay and the next day tries again"
       since: "For accounts opened before 2026-12-22 the year starts when the migration runs: no earlier visit was recorded"
     retention: "account lifetime"
     deletion: "hard delete on DELETE /me, only with the emailed code (RGT-03); logged in deletion_logs as category account. Backups: to_confirm (Jana reviews them on the server)"
