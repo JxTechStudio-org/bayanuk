@@ -119,6 +119,8 @@ To stop all Docker services:
 ```
    *(Populates `storage/app/dictionary/arabic_wordlist.tsv` with 200,000 Arabic frequency words. See `resources/NOTICE-arabic-wordlist.md` for source and licensing).*
 
+   This manual command is for local development only. Production images install the list at build time (see the `production` stage in the root `Dockerfile`), so nothing needs to be run on the server. The list itself is never committed to git (CC BY-SA 4.0).
+
    The list is optional. Ligature repair only runs on pages that show reversed lam-alif ligatures (`األول`, `اإلشعار`, `اآلخر`, `االلتزام`, `إال`, `خالل` or `هللا`). `ال`, `وال` and `فال` alone do not count, because they also appear in correct text (`تلتزم ال شركة`), and they are only turned into `لا`, `ولا` and `فلا` on a page with one of those markers. On those pages a short built-in list fixes the common words (`إلا`, `خلال`, `ولا`, `العلاوة`...) with or without the word list, and the word list repairs the rest. On other pages, a word that is in the list is never changed.
 
 **Note:** The local environment includes an Nginx container via --profile local which automatically proxies HTTP requests to the PHP-FPM API container.
@@ -160,6 +162,44 @@ Time one document through Horizon and the AI provider, from upload to result, wi
 - Scanned pages are read by Tesseract `BAYANUK_OCR_PARALLEL_PAGES` at a time (4). One page uses about one CPU core. 30 scanned pages take about 75 seconds locally.
 - Every pipeline job has a timeout below `retry_after` (`config/queue.php`) and a number of tries. When the last try fails, the document ends as `failed`: it never stays in progress.
 - Failed jobs stay 7 days in Horizon (`/horizon`). Outside local, only signed-in users whose email is in `BAYANUK_HORIZON_ADMIN_EMAILS` can open it.
+
+## Privacy and Compliance
+
+The rules come from `COMPLIANCE.md` (card #194). The record of what personal data is kept, why and for how long is `docs/compliance/data-map.yaml`: update it in the same PR as any change to a table, field, vendor or retention period.
+
+- Before text is stored or sent to Gemini and Voyage, `PiiMasker` masks national IDs, iqama numbers, IBANs, phones, emails, the names of people after a label or title (`الطرف الثاني:`, `Employee Name:`, `السيد/`, `Mr.`) and home addresses. The employer's name is never masked: it is a term of the analysis.
+- Signed-in users give and withdraw the optional consents (`ai_training`, `keep_documents`) with `PUT /api/v1/me/consents/{purpose}`. Each one is a row in `consents`, with the text version from `BAYANUK_CONSENT_TEXT_VERSION`.
+- `GET /api/v1/me/export` returns a copy of the user's data in JSON. Exports, account deletions and consent withdrawals are logged in `data_subject_requests`.
+- With the `keep_documents` consent, the user's documents have no `expires_at` (RET-03, `DocumentRetention`). Withdrawing it gives them the usual 30 days from that moment. `users.last_active_at` holds the last visit (`RecordUserActivity`, at most one write a day).
+- `documents:warn-inactive` (every day at 09:00 Riyadh time) emails a user once, in their language (`users.locale`), 30 days before their kept documents are deleted, and saves `users.kept_documents_warned_at` (RET-03). `documents:purge-inactive` deletes nothing until 30 days after that email. A visit makes the email void. If Resend fails, only the user id and the exception class are logged, the documents stay, and the next day tries again.
+- Guest documents claimed at sign-in get 30 days from the sign-in, or no expiry with the `keep_documents` consent (RET-01, `GuestDocumentClaimer`).
+- Rights requests received by email are recorded with `requests:record`, checked with `requests:verify`, closed with `requests:close` and listed with their deadlines by `requests:open` (RGT-02). The steps are in `docs/compliance/rights-requests.md`.
+- `DELETE /api/v1/me` needs the 6-digit code that `POST /api/v1/me/deletion-code` emails (RGT-03). Only an HMAC of the code is stored. It lasts 10 minutes and stops working after 5 wrong tries (`BAYANUK_DELETION_CODE_*`).
+- Every deletion writes a row in `deletion_logs`: the category of data, when, how (`hard_delete` or `unlink`) and why, never the content (RET-05). Deleting an account is logged too, and its usage rows keep no `user_id`.
+- `audit_logs` records who opened a file, exported, changed the account or consents, or deleted a document or an account, and when (SEC-04). It holds ids only, never content, and the database refuses any update of a row.
+- IP addresses are stored as an HMAC with the app key (`IpHasher`, RET-06), never as plain SHA-256.
+- A document rejected as `not_employment_document` is not kept (DATA-05): its file and everything read from it are deleted at once, its file name is blanked, and only the status row stays, for at most 24 hours, so the frontend can show the reason.
+
+### Retention periods
+
+`records:purge-expired` runs every day at 03:00 Riyadh time and deletes what is past its period. Documents have their own hourly job (`documents:purge-expired`), and kept documents a daily one (`documents:purge-inactive`). Every period is in `config/bayanuk.php` (`retention`) and `.env`:
+
+| Data | Kept | Variable |
+| --- | --- | --- |
+| Guest documents | 24 hours | `BAYANUK_GUEST_RETENTION_HOURS` |
+| Signed-in user documents | 30 days | `BAYANUK_USER_RETENTION_DAYS` |
+| Documents kept with the `keep_documents` consent | Until the user deletes them, or 365 days without a visit | `BAYANUK_KEPT_DOCUMENTS_INACTIVE_DAYS` |
+| Warning email before that deletion | Sent 30 days before | `BAYANUK_KEPT_DOCUMENTS_WARNING_DAYS` |
+| Sign-in links and account deletion codes | 1 day after they expire | `BAYANUK_LOGIN_TOKEN_RETENTION_DAYS` |
+| `usage_events` | 1 year | `BAYANUK_USAGE_EVENT_RETENTION_DAYS` |
+| `deletion_logs` | 5 years | `BAYANUK_DELETION_LOG_RETENTION_YEARS` |
+| `data_subject_requests` | 5 years | `BAYANUK_DATA_SUBJECT_REQUEST_RETENTION_YEARS` |
+| `audit_logs` | 365 days | `BAYANUK_AUDIT_LOG_RETENTION_DAYS` |
+| Rejected document (`not_employment_document`) | Content deleted at once; status row up to 24 hours | `BAYANUK_GUEST_RETENTION_HOURS` |
+
+Feedback, consents and everything made from a document are deleted with the document or the account. Server backups are not covered here (to_confirm in `docs/compliance/data-map.yaml`). Change a period in the same PR as `data-map.yaml`.
+
+The other compliance drafts are in `docs/compliance/`: `transfer-risk.md`, `dpia.md`, `model-card.md`, `security.md` and `monitoring.md`. How to answer a rights request is in `rights-requests.md`.
 
 ## Code Quality & Testing
 

@@ -5,6 +5,7 @@ namespace App\Services\Auth;
 use App\Exceptions\ApiException;
 use App\Models\Document;
 use App\Models\User;
+use App\Services\Privacy\DocumentRetention;
 use Illuminate\Http\Request;
 
 /**
@@ -16,6 +17,8 @@ class GuestDocumentClaimer
     public const FORMAT = '/^[A-Za-z0-9]{64}$/';
 
     public const HEADER = 'X-Guest-Token';
+
+    public function __construct(private readonly DocumentRetention $retention) {}
 
     public function isValid(mixed $token): bool
     {
@@ -54,11 +57,25 @@ class GuestDocumentClaimer
             return 0;
         }
 
-        return Document::where('guest_token_hash', hash('sha256', $guestToken))
-            ->whereNull('user_id')
-            ->update([
-                'user_id' => $user->id,
-                'guest_token_hash' => null,
-            ]);
+        $guestDocuments = Document::query()
+            ->where('guest_token_hash', hash('sha256', $guestToken))
+            ->whereNull('user_id');
+
+        // Like any document of a user: 30 days, from this sign-in (COMPLIANCE: RET-01, Jana 2026-12-23).
+        if (! $user->keep_documents) {
+            $this->retention->startUserPeriod($guestDocuments->clone());
+        }
+
+        $claimed = $guestDocuments->update([
+            'user_id' => $user->id,
+            'guest_token_hash' => null,
+        ]);
+
+        // The consent covers the documents claimed now too (COMPLIANCE: RET-03).
+        if ($claimed > 0 && $user->keep_documents) {
+            $this->retention->keepAll($user);
+        }
+
+        return $claimed;
     }
 }

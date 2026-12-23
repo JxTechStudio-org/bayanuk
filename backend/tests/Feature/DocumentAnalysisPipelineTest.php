@@ -1,10 +1,14 @@
 <?php
 
 use App\Enums\AnalysisStatus;
+use App\Enums\DeletedDataCategory;
+use App\Enums\DeletionReason;
 use App\Enums\DocumentStatus;
 use App\Enums\DocumentType;
 use App\Jobs\Pipeline\AnalyzeDocument;
 use App\Jobs\Pipeline\ClassifyDocument;
+use App\Models\Analysis;
+use App\Models\DeletionLog;
 use App\Models\Document;
 use App\Models\DocumentPage;
 use App\Models\User;
@@ -16,6 +20,7 @@ use App\Services\AI\Exceptions\AiRequestException;
 use App\Services\AI\Exceptions\AiUnavailableException;
 use App\Services\Analysis\TermCatalog;
 use App\Services\Security\VirusScanner;
+use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -131,6 +136,56 @@ it('rejects a document that is not a job offer or an employment contract', funct
         ->and($this->document->status_detail)->toBe('not_employment_document')
         ->and($this->document->latestAnalysis)->toBeNull();
 });
+
+// COMPLIANCE: DATA-05. A document that is not a job offer or a contract (an ID card, a passport...)
+// is not kept: its file and everything read from it go at once, and only the status row stays, without
+// the file name, so the frontend can still show the reason. That row goes with the next purge (24 hours).
+it('deletes the file and every record of a rejected document at once, keeping only its status', function () {
+    Storage::fake('s3');
+    Storage::disk('s3')->put($this->document->storage_key, 'pdf');
+    $this->document->update(['original_filename' => 'هوية سارة خالد.pdf', 'expires_at' => now()->addDays(30)]);
+    $this->ai->shouldReceive('classify')->once()->andReturn(classification('other'));
+
+    ClassifyDocument::dispatch($this->document);
+
+    $this->document->refresh();
+    Storage::disk('s3')->assertMissing($this->document->storage_key);
+    expect($this->document->status)->toBe(DocumentStatus::REJECTED)
+        ->and($this->document->status_detail)->toBe('not_employment_document')
+        ->and($this->document->original_filename)->toBe('')
+        ->and($this->document->expires_at->lessThanOrEqualTo(now()->addHours(24)))->toBeTrue()
+        ->and(DocumentPage::query()->where('document_id', $this->document->id)->count())->toBe(0)
+        ->and(Analysis::query()->where('document_id', $this->document->id)->count())->toBe(0);
+
+    $log = DeletionLog::query()->sole();
+    expect($log->data_category)->toBe(DeletedDataCategory::DOCUMENT_CONTENT)
+        ->and($log->reason)->toBe(DeletionReason::DOCUMENT_REJECTED)
+        ->and($log->document_id)->toBe($this->document->id)
+        ->and($log->file_deleted)->toBeTrue();
+
+    Sanctum::actingAs($this->document->user);
+    $this->getJson("/api/v1/documents/{$this->document->id}/status")->assertOk()
+        ->assertJsonPath('status', 'rejected')
+        ->assertJsonPath('status_detail', 'not_employment_document');
+});
+
+it('keeps the rejected document unchanged when its file cannot be deleted, so the purge tries again', function (bool $kept) {
+    // A kept document (COMPLIANCE: RET-03) has no expiry, and gets one so the purge finds it.
+    $this->document->update(['expires_at' => $kept ? null : now()->addDays(30)]);
+    $disk = Mockery::mock(Filesystem::class);
+    $disk->shouldReceive('exists')->andReturn(true);
+    $disk->shouldReceive('delete')->andReturn(false);
+    Storage::shouldReceive('disk')->with('s3')->andReturn($disk);
+    $this->ai->shouldReceive('classify')->once()->andReturn(classification('other'));
+
+    ClassifyDocument::dispatch($this->document);
+
+    $this->document->refresh();
+    expect($this->document->status)->toBe(DocumentStatus::REJECTED)
+        ->and($this->document->expires_at)->not->toBeNull()
+        ->and(DocumentPage::query()->where('document_id', $this->document->id)->count())->toBe(4)
+        ->and(DeletionLog::query()->count())->toBe(0);
+})->with(['usual expiry' => false, 'kept' => true]);
 
 it('retries once on invalid output and continues', function () {
     $this->ai->shouldReceive('classify')->twice()->andReturn(new AIResult(['document_type' => 'cv']), classification());

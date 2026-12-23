@@ -7,6 +7,7 @@ use Mockery;
 use Resend\Client;
 use Resend\Laravel\Facades\Resend;
 use Resend\Service\Email;
+use RuntimeException;
 use Throwable;
 
 /**
@@ -18,14 +19,18 @@ final class FakeResend
     /** @var list<array<string, mixed>> */
     public array $sent = [];
 
-    public static function install(?Throwable $failWith = null): self
+    public static function install(?Throwable $failWith = null, ?string $failFor = null): self
     {
         $fake = new self;
 
         $emails = Mockery::mock(Email::class);
-        $emails->shouldReceive('send')->andReturnUsing(function (array $payload) use ($fake, $failWith) {
+        $emails->shouldReceive('send')->andReturnUsing(function (array $payload) use ($fake, $failWith, $failFor) {
             if ($failWith !== null) {
                 throw $failWith;
+            }
+
+            if ($failFor !== null && in_array($failFor, $payload['to'], true)) {
+                throw new RuntimeException('Resend refused the email');
             }
 
             $fake->sent[] = $payload;

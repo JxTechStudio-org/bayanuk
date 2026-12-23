@@ -1,0 +1,329 @@
+# Record of processing activities for the Bayanuk backend (COMPLIANCE.md: DOC-01, DATA-02, VEN-01).
+# Update it in the same PR as any change to a table, field, purpose, vendor or retention period.
+# "to_confirm" marks a point Jana decides; the gap report (card #194) lists them.
+
+project: bayanuk
+version: 1
+last_updated: 2026-12-22
+role: controller                 # ROLE-01: JX Tech Studio decides the purpose and means
+controller:
+  name: JX Tech Studio
+  contact: info@jxtechstudio.com # the company's official email (Jana)
+dpo:                             # DOC-04: a job title, no personal name, on the same email (Jana)
+  title: "Data Protection Officer"   # a job title without a personal name (Jana)
+  email: info@jxtechstudio.com   # same as controller.contact (Jana)
+registered_in_dgp: false         # DOC-03, BRE-01: not done. Needs a commercial register first. Required before launch (Jana)
+tags: [PD, AI, XFER]
+
+# Where the server is (XFER-01, Jana): a Hostinger VPS in Vilnius, Lithuania, until about December 2027.
+hosting: { provider: Hostinger, product: VPS, city: Vilnius, country: LT, until: "about 2027-12" }
+
+# Before launch (Jana). Each one blocks the launch until it is done.
+pre_launch_conditions:
+  - "Gemini: move to the paid tier. Mandatory: the terms forbid personal information on the free tier. Until then only made-up contracts, never real data, even masked"
+  - "Voyage AI: use a key from dash.voyageai.com, add a payment card, then opt out of training (FAQ and terms section 22: the opt-out needs a payment method on file)"
+  - "Accept the DPA of each vendor from the company account (XFER-03 route b, XFER-07)"
+  - "Register on the National Data Governance Platform (needs a commercial register first)"
+  - "Clean the database of the test documents stored before name masking existed (they are test data only)"
+  - "Review the server backups (RET-04): to_confirm, Jana checks them on the server"
+
+datasets:
+  - name: users
+    classification: restricted   # DATA-03
+    storage: { provider: Hostinger VPS (PostgreSQL), city: Vilnius, country: LT }
+    subjects: [signed_in_users]
+    fields:
+      - { name: email, purpose: account_login, legal_basis: contract, sensitive: false, required: true }
+      - { name: name, purpose: account_login, legal_basis: contract, sensitive: false, required: false }
+      - { name: google_id, purpose: account_login, legal_basis: contract, sensitive: false, required: false }
+      - { name: locale, purpose: service, legal_basis: contract, sensitive: false, required: true }
+      - { name: terms_version, purpose: service, legal_basis: contract, sensitive: false, required: true }
+      - { name: ai_training_opt_in, purpose: ai_training, legal_basis: consent, sensitive: false, required: false, note: "AI-10: mirror of the ai_training consent, written by ConsentRecorder. Nothing reads it: there is no training (see ai_features)" }
+      - { name: keep_documents, purpose: keep_documents, legal_basis: consent, sensitive: false, required: false, note: "Mirror of the consent, applied to documents.expires_at by DocumentRetention: see keep_documents_retention below" }
+      - { name: last_active_at, purpose: keep_documents, legal_basis: consent, sensitive: false, required: true, note: "Last visit to the account, written at most once a day. Only used to warn the user and delete kept documents after a year without a visit (RET-03)" }
+      - { name: kept_documents_warned_at, purpose: keep_documents, legal_basis: consent, sensitive: false, required: false, note: "When the email before that deletion was sent. Void after a later visit (RET-03, Jana 2026-12-23)" }
+    # DATA-01 (Jana, 2026-12-20): deleted_at dropped (migration 2026_12_20_100003); ai_training_opt_in kept (AI-10).
+    keep_documents_retention:    # RET-03
+      status: approved           # Jana, 2026-12-22; warning email: Jana, 2026-12-23
+      on_consent: "The user's documents have no expiry (expires_at = null), new ones too: kept until the user deletes them"
+      on_withdrawal: "expires_at = now + 30 days (BAYANUK_USER_RETENTION_DAYS), counted from the withdrawal. Nothing is deleted at once"
+      on_inactivity: "Deleted after 365 days without a visit (BAYANUK_KEPT_DOCUMENTS_INACTIVE_DAYS) by the daily documents:purge-inactive, logged in deletion_logs as account_inactive. The account stays"
+      warning: "RET-03 (Jana, 2026-12-23): one email in the user's language (users.locale) with the deletion date after 335 days without a visit (documents:warn-inactive, every day at 09:00 Riyadh), 30 days before the deletion (BAYANUK_KEPT_DOCUMENTS_WARNING_DAYS). A visit cancels it and the year starts again. Nothing is deleted before 30 days have passed since the email: if it cannot be sent, the documents stay and the next day tries again"
+      since: "For accounts opened before 2026-12-22 the year starts when the migration runs: no earlier visit was recorded"
+    retention: "account lifetime"
+    deletion: "hard delete on DELETE /me, only with the emailed code (RGT-03); logged in deletion_logs as category account. Backups: to_confirm (Jana reviews them on the server)"
+
+  - name: consents
+    classification: restricted
+    storage: { provider: Hostinger VPS (PostgreSQL), city: Vilnius, country: LT }
+    subjects: [signed_in_users]
+    fields:
+      - { name: purpose, purpose: consent_proof, legal_basis: legal_obligation, sensitive: false, required: true }
+      - { name: text_version, purpose: consent_proof, legal_basis: legal_obligation, sensitive: false, required: true }
+      - { name: granted_at, purpose: consent_proof, legal_basis: legal_obligation, sensitive: false, required: true }
+      - { name: withdrawn_at, purpose: consent_proof, legal_basis: legal_obligation, sensitive: false, required: false }
+      - { name: ip_hash, purpose: consent_proof, legal_basis: legal_obligation, sensitive: false, required: false, note: "HMAC with the app key" }
+    retention: "account lifetime"
+    deletion: "cascade with the user"
+
+  - name: data_subject_requests
+    classification: restricted
+    storage: { provider: Hostinger VPS (PostgreSQL), city: Vilnius, country: LT }
+    subjects: [signed_in_users, guests]
+    fields:
+      - { name: user_id, purpose: rights_request_log, legal_basis: legal_obligation, sensitive: false, required: false, note: "null for a guest, or when no account was found. The email address is never stored" }
+      - { name: type, purpose: rights_request_log, legal_basis: legal_obligation, sensitive: false, required: true, note: "export, delete, withdraw_consent, access, correct" }
+      - { name: channel, purpose: rights_request_log, legal_basis: legal_obligation, sensitive: false, required: true, note: "in_app, or email (recorded with requests:record, see rights-requests.md)" }
+      - { name: "received_at, due_at, verified_at, closed_at", purpose: rights_request_log, legal_basis: legal_obligation, sensitive: false, required: true, note: "due_at is 30 days after received_at. verified_at stays null when the identity was not checked, so nothing was carried out" }
+    retention: "5 years from received_at (BAYANUK_DATA_SUBJECT_REQUEST_RETENTION_YEARS)"
+    deletion: "not deleted with the account (no foreign key, kept as proof, RGT-04); daily records:purge-expired, logged in deletion_logs"
+
+  - name: login_tokens
+    classification: restricted
+    storage: { provider: Hostinger VPS (PostgreSQL), city: Vilnius, country: LT }
+    subjects: [people_signing_in]
+    fields:
+      - { name: email, purpose: account_login, legal_basis: contract, sensitive: false, required: true }
+      - { name: token_hash, purpose: account_login, legal_basis: contract, sensitive: false, required: true }
+      - { name: ip_hash, purpose: abuse_prevention, legal_basis: legitimate_interest, sensitive: false, required: false }
+    retention: "1 day after expires_at (BAYANUK_LOGIN_TOKEN_RETENTION_DAYS)"
+    deletion: "daily records:purge-expired, logged in deletion_logs"
+
+  - name: account_deletion_codes
+    classification: restricted
+    storage: { provider: Hostinger VPS (PostgreSQL), city: Vilnius, country: LT }
+    subjects: [signed_in_users]
+    fields:
+      - { name: user_id, purpose: identity_verification, legal_basis: legal_obligation, sensitive: false, required: true }
+      - { name: code_hash, purpose: identity_verification, legal_basis: legal_obligation, sensitive: false, required: true, note: "HMAC of the 6-digit code with the app key; the code itself is only in the email" }
+    retention: "10 minutes valid; the row is deleted with the account, or 1 day after expiry"
+    deletion: "cascade with the user; daily records:purge-expired"
+
+  - name: documents
+    classification: restricted
+    storage: { provider: Hostinger VPS (PostgreSQL + RustFS), city: Vilnius, country: LT }
+    subjects: [signed_in_users, guests, people_named_in_contracts]
+    fields:
+      - { name: file (RustFS object), purpose: contract_analysis, legal_basis: contract, sensitive: false, required: true, note: "May contain salary and other parties' data" }
+      - { name: original_filename, purpose: contract_analysis, legal_basis: contract, sensitive: false, required: true }
+      - { name: guest_token_hash, purpose: guest_access, legal_basis: contract, sensitive: false, required: false }
+      - { name: sha256, purpose: duplicate_check, legal_basis: contract, sensitive: false, required: true }
+    retention: "24 hours for guests, 30 days for users, or until the user deletes them or 365 days without a visit (after a warning email 30 days before, RET-03) with the keep_documents consent. A guest document moved to an account at sign-in gets 30 days from the sign-in, or no expiry with the consent (RET-01, Jana 2026-12-23) (config/bayanuk.php retention). The test documents stored before name masking are removed before launch (Jana)"
+    deletion: "hourly documents:purge-expired, daily documents:purge-inactive, DELETE /documents/{id}, DELETE /me; storage object first, then rows (DocumentEraser); logged in deletion_logs. A document rejected as not_employment_document (DATA-05, Jana 2026-12-20): file, pages, chunks, analyses and chat deleted at once, original_filename blanked, only the status row kept for at most 24 hours; logged as document_content / document_rejected"
+
+  - name: document_pages, document_chunks
+    classification: restricted
+    storage: { provider: Hostinger VPS (PostgreSQL), city: Vilnius, country: LT }
+    subjects: [signed_in_users, guests, people_named_in_contracts]
+    fields:
+      - { name: text / content, purpose: contract_analysis, legal_basis: contract, sensitive: false, required: true, note: "ID, iqama, IBAN, phone, email, names of people and addresses masked (PiiMasker); employer name kept" }
+      - { name: embedding, purpose: document_chat, legal_basis: contract, sensitive: false, required: true }
+    retention: "same as the document"
+    deletion: "cascade with the document"
+
+  - name: analyses, extracted_terms, findings
+    classification: restricted
+    storage: { provider: Hostinger VPS (PostgreSQL), city: Vilnius, country: LT }
+    subjects: [signed_in_users, guests]
+    fields:
+      - { name: result / values / quotes, purpose: contract_analysis, legal_basis: contract, sensitive: false, required: true }
+    retention: "same as the document"
+    deletion: "cascade with the document"
+
+  - name: chat_sessions, chat_messages
+    classification: restricted
+    storage: { provider: Hostinger VPS (PostgreSQL), city: Vilnius, country: LT }
+    subjects: [signed_in_users, guests]
+    fields:
+      - { name: content, purpose: document_chat, legal_basis: contract, sensitive: false, required: true, note: "Questions are masked like the pages" }
+    retention: "same as the document"
+    deletion: "cascade with the document"
+
+  - name: analysis_feedback
+    classification: restricted
+    storage: { provider: Hostinger VPS (PostgreSQL), city: Vilnius, country: LT }
+    subjects: [signed_in_users, guests]
+    fields:
+      - { name: comment, purpose: quality_monitoring, legal_basis: legitimate_interest, sensitive: false, required: false }
+    retention: "same as the document"
+    deletion: "cascade with the analysis, so with the document and with the account (RET-04)"
+
+  - name: usage_events
+    classification: restricted
+    storage: { provider: Hostinger VPS (PostgreSQL), city: Vilnius, country: LT }
+    subjects: [signed_in_users, guests]
+    fields:
+      - { name: user_id, purpose: limits_and_cost, legal_basis: legitimate_interest, sensitive: false, required: false }
+      - { name: guest_token_hash, purpose: limits_and_cost, legal_basis: legitimate_interest, sensitive: false, required: false }
+      - { name: ip_hash, purpose: limits_and_cost, legal_basis: legitimate_interest, sensitive: false, required: false, note: "HMAC with the app key since 2026-12-20 (RET-06); older rows are SHA-256 and expire with the period below" }
+    retention: "1 year (BAYANUK_USAGE_EVENT_RETENTION_DAYS); user_id set to null when the account is deleted"
+    deletion: "daily records:purge-expired; unlink on DELETE /me; both logged in deletion_logs"
+  - name: deletion_logs
+    classification: restricted
+    storage: { provider: Hostinger VPS (PostgreSQL), city: Vilnius, country: LT }
+    subjects: []
+    fields:   # RET-05: what (category), when, how (method), why (reason). No personal content
+      - { name: data_category, purpose: deletion_proof, legal_basis: legal_obligation, sensitive: false, required: true, note: "document, document_content, account, usage_events, login_tokens, account_deletion_codes, deletion_logs, data_subject_requests, audit_logs" }
+      - { name: reason, purpose: deletion_proof, legal_basis: legal_obligation, sensitive: false, required: true }
+      - { name: method, purpose: deletion_proof, legal_basis: legal_obligation, sensitive: false, required: true, note: "hard_delete or unlink" }
+      - { name: record_count, purpose: deletion_proof, legal_basis: legal_obligation, sensitive: false, required: true }
+      - { name: document_id, purpose: deletion_proof, legal_basis: legal_obligation, sensitive: false, required: false, note: "Only for a document; a random id that points to nothing once deleted" }
+      - { name: deleted_at, purpose: deletion_proof, legal_basis: legal_obligation, sensitive: false, required: true }
+    retention: "5 years (BAYANUK_DELETION_LOG_RETENTION_YEARS)"
+    deletion: "daily records:purge-expired, itself logged"
+
+  - name: audit_logs
+    classification: restricted
+    storage: { provider: Hostinger VPS (PostgreSQL), city: Vilnius, country: LT }
+    subjects: [signed_in_users, guests]
+    fields:   # SEC-04: who, when, what action, which kind of data. Never the data itself
+      - { name: user_id, purpose: security_audit, legal_basis: legal_obligation, sensitive: false, required: false, note: "null for a guest; kept after account deletion" }
+      - { name: actor, purpose: security_audit, legal_basis: legal_obligation, sensitive: false, required: true }
+      - { name: action, purpose: security_audit, legal_basis: legal_obligation, sensitive: false, required: true, note: "view, export, update, delete" }
+      - { name: data_type, purpose: security_audit, legal_basis: legal_obligation, sensitive: false, required: true }
+      - { name: subject_id, purpose: security_audit, legal_basis: legal_obligation, sensitive: false, required: false, note: "document or account id" }
+    retention: "365 days (BAYANUK_AUDIT_LOG_RETENTION_DAYS), approved by Jana on 2026-12-22"
+    deletion: "daily records:purge-expired, logged. A database trigger refuses any UPDATE"
+
+purposes:
+  - { id: account_login, description: "Sign in by magic link or Google", legal_basis: contract, consent_required: false }
+  - { id: service, description: "Interface language and accepted terms", legal_basis: contract, consent_required: false }
+  - { id: contract_analysis, description: "Read, analyze and show an uploaded offer or contract", legal_basis: contract, consent_required: false }
+  - { id: document_chat, description: "Answer questions about the user's own document", legal_basis: contract, consent_required: false }
+  - { id: guest_access, description: "Let a guest open their own upload", legal_basis: contract, consent_required: false }
+  - { id: duplicate_check, description: "Return the earlier result for the same file", legal_basis: contract, consent_required: false }
+  - { id: limits_and_cost, description: "Daily upload and AI budget limits, cost per task", legal_basis: legitimate_interest, consent_required: false, note: "CON-06 assessment to_confirm" }
+  - { id: abuse_prevention, description: "Rate limits for sign-in links", legal_basis: legitimate_interest, consent_required: false, note: "CON-06 assessment to_confirm" }
+  - { id: quality_monitoring, description: "Feedback on results", legal_basis: legitimate_interest, consent_required: false, note: "CON-06 assessment to_confirm" }
+  - { id: ai_training, description: "Use documents to improve the AI. Not used in the MVP", legal_basis: consent, consent_required: true }
+  - { id: keep_documents, description: "Keep documents until the user deletes them, or until a year without a visit", legal_basis: consent, consent_required: true }
+  - { id: consent_proof, description: "Prove what the user agreed to and when", legal_basis: legal_obligation, consent_required: false }
+  - { id: rights_request_log, description: "Log export, deletion and withdrawal requests", legal_basis: legal_obligation, consent_required: false }
+  - { id: deletion_proof, description: "Prove what was deleted, when, how and why", legal_basis: legal_obligation, consent_required: false }
+  - { id: identity_verification, description: "Check that the person deleting an account owns its email (RGT-03)", legal_basis: legal_obligation, consent_required: false }
+  - { id: security_audit, description: "Know who viewed, changed or deleted personal data (SEC-04)", legal_basis: legal_obligation, consent_required: false }
+
+vendors:                         # VEN-01, VEN-05, XFER-01. Official pages read on 2026-12-20; details in transfer-risk.md
+  # XFER-03 / XFER-07 (Jana): the transfer basis is the DPA of each vendor, accepted from the company
+  # account before launch. Each DPA below includes the EU standard contractual clauses; whether that
+  # meets SDAIA's SCC route (b) is to_confirm.
+  - name: Hostinger
+    service: "hosting (VPS with PostgreSQL, RustFS, Redis and backups)"
+    receives: ["all stored data"]
+    country: LT                  # Vilnius, chosen by us (Jana). Hostinger lists Lithuania among VPS locations
+    transfer_basis: dpa          # https://www.hostinger.com/legal/dpa (incorporated in the terms; EU SCC modules 2/3)
+    retains_data: "deleted 30 days after the service ends (DPA section 11); backup retention not stated"
+    trains_on_data: "not stated for VPS data; DPA 2.2: no use except to provide the service"
+    zero_retention: not_applicable
+    dpa_signed: false            # accepted with the terms when the account was opened: to_confirm
+    sub_processors: [Amazon Web Services EMEA, Google Cloud EMEA, Cloudflare, MailChannels, Proofpoint, Anthropic Ireland, spectra tech UAB, Vonage]
+    sources:
+      - { url: "https://www.hostinger.com/legal/dpa", read_on: 2026-12-20 }
+      - { url: "https://www.hostinger.com/legal/privacy-policy", read_on: 2026-12-20 }
+      - { url: "https://www.hostinger.com/legal/universal-terms-of-service-agreement", read_on: 2026-12-20 }
+      - { url: "https://www.hostinger.com/vps-hosting", read_on: 2026-12-20 }
+    to_confirm: ["encryption at rest of VPS disks and backups", "backup retention", "Vilnius on the order page"]
+  - name: Google Gemini API
+    service: llm_api
+    receives: ["masked page text", "masked chat questions"]
+    # Reading scanned pages with Gemini (vision_fallback_enabled) stays off in production for good:
+    # it sends the whole page image, which cannot be masked (Jana).
+    country: "not stated; logs may be stored in any country where Google has facilities (paid terms)"
+    transfer_basis: dpa          # paid tier: Google Data Processing Addendum (processor terms)
+    retains_data: "free tier: not stated. Paid: abuse-monitoring logs for a limited period (days not stated); AI Studio logs up to 55 days, can be turned off"
+    trains_on_data: "free tier: yes, and humans may review. Paid tier: no"
+    zero_retention: "not on the Gemini API (abuse logs stay); Google points to Vertex AI for guaranteed zero retention"
+    dpa_signed: false
+    unpaid_terms: "Do not submit sensitive, confidential, or personal information to the Unpaid Services."   # terms, section Unpaid Services, How Google Uses Your Data (effective 2026-03-23)
+    plan: "free tier only for made-up test contracts. No real data is sent to it, even masked. Moving to the paid tier is a mandatory pre-launch condition (Jana)"
+    sub_processors: to_confirm
+    sources:
+      - { url: "https://aistudio.google.com/docs/terms", read_on: 2026-12-20, note: "effective 2026-03-23; ai.google.dev/gemini-api/terms redirects here; the unpaid_terms sentence is under Unpaid Services" }
+      - { url: "https://aistudio.google.com/docs/logs-policy", read_on: 2026-12-20 }
+      - { url: "https://aistudio.google.com/docs/zdr", read_on: 2026-12-20 }
+    to_confirm: ["processing region", "days of abuse-monitoring logs", "turn off AI Studio logging on the paid project", "18+ and not-for-consumer-use clauses of the terms"]
+  - name: Voyage AI
+    owner: "MongoDB ('Voyage AI is part of MongoDB', mongodb.com/docs/voyageai). The contracting party in the terms is still Voyage AI Innovations, Inc."
+    service: embeddings_api
+    receives: ["masked page text in chunks", "masked chat questions"]
+    country: "not stated; the privacy policy says data may be processed in the United States"
+    transfer_basis: dpa          # https://www.voyageai.com/dpa, incorporated in the terms; deemed to sign the SCCs
+    retains_data: "after opt-out: discarded right after processing. Before opt-out: not stated"
+    trains_on_data: "yes by default; opt-out in the dashboard needs a payment method on file and an organization admin (FAQ; terms section 22). Pre-launch condition"
+    # Two kinds of key with different settings: a key from dash.voyageai.com calls api.voyageai.com and uses the
+    # opt-out above. A MongoDB Atlas "model API key" calls ai.mongodb.com, and training is set in the Atlas
+    # organization settings (MongoDB docs); no official page says the payment rule or zero-day retention applies there.
+    # The code calls https://api.voyageai.com/v1 (Prism default, VOYAGEAI_URL not set in config), so it needs a dash.voyageai.com key.
+    api_key_source: to_confirm   # Jumanah checks which key VOYAGE_API_KEY holds (Atlas keys start with "al-")
+    zero_retention: "yes, by the opt-out (zero-day retention)"
+    dpa_signed: false
+    sub_processors: [Amazon Web Services, Google, Baseten Labs, Modal Labs]
+    sources:
+      - { url: "https://www.voyageai.com/tos", read_on: 2026-12-20 }
+      - { url: "https://www.voyageai.com/privacy", read_on: 2026-12-20 }
+      - { url: "https://www.voyageai.com/dpa", read_on: 2026-12-20 }
+      - { url: "https://docs.voyageai.com/docs/faq", read_on: 2026-12-20, note: "opt-out needs a payment method and an admin; zero-day retention; a MongoDB company" }
+      - { url: "https://docs.voyageai.com/docs/api-key-and-installation", read_on: 2026-12-20 }
+      - { url: "https://www.mongodb.com/docs/voyageai/management/api-keys/", read_on: 2026-12-20, note: "Atlas model API keys, ai.mongodb.com endpoints" }
+      - { url: "https://www.mongodb.com/docs/voyageai/management/model-training-data/", read_on: 2026-12-20, note: "training setting for Atlas keys is in Atlas organization settings" }
+    to_confirm: ["which key VOYAGE_API_KEY holds (dash.voyageai.com or Atlas)", "if an Atlas key is used: its training setting and whether a payment method is needed", "processing country", "countries of the sub-processors", "ask legal@voyageai.com to delete what was sent before the opt-out"]
+  - name: Resend
+    service: email
+    receives: ["email address", "sign-in link", "account deletion code", "warning before the deletion of kept documents (date only, no document names)"]
+    country: US                  # account data, logs and email metadata are stored in the US whatever the sending region
+    transfer_basis: dpa          # https://resend.com/legal/dpa, binding with the terms; EU SCCs
+    retains_data: "email and log data: 30 days on the Free, Pro and Scale plans while the account is active (Enterprise: flexible). Remaining data deleted within 90 days after the account ends (DPA Exhibit A). Backups 7 days. The emails and logs hold the sign-in link and the account deletion code"
+    trains_on_data: "not stated"
+    zero_retention: "not stated"
+    dpa_signed: false
+    sub_processors: "22 listed at https://resend.com/legal/subprocessors, all USA (including AWS, Anthropic, Datadog, Snowflake)"
+    sources:
+      - { url: "https://resend.com/security/gdpr", read_on: 2026-12-20, note: "updated 2026-12-09; section How long is data retained?" }
+      - { url: "https://resend.com/legal/privacy-policy", read_on: 2026-12-20 }
+      - { url: "https://resend.com/legal/dpa", read_on: 2026-12-20 }
+      - { url: "https://resend.com/legal/subprocessors", read_on: 2026-12-20 }
+      - { url: "https://resend.com/docs/dashboard/domains/regions.md", read_on: 2026-12-20 }
+    to_confirm: ["which Resend plan the company account is on (30 days applies to Free, Pro and Scale)"]
+  - name: Google sign-in (OAuth)
+    service: identity
+    receives: ["the user signs in at Google; Bayanuk receives name, email and Google ID"]
+    country: "not stated (Google data centers around the world)"
+    transfer_basis: "Google Controller-Controller Data Protection Terms (Google APIs terms 2.i): Google is a separate controller"
+    retains_data: "some data until the Google account is deleted; periods not stated on the pages read"
+    trains_on_data: "not stated; Google says sign-in data is not used for ads or other non-security purposes"
+    zero_retention: not_applicable
+    dpa_signed: false
+    sub_processors: not_applicable
+    sources:
+      - { url: "https://developers.google.com/terms/api-services-user-data-policy", read_on: 2026-12-20 }
+      - { url: "https://developers.google.com/terms", read_on: 2026-12-20 }
+      - { url: "https://policies.google.com/privacy", read_on: 2026-12-20 }
+      - { url: "https://developers.google.com/identity/gsi/web/guides/overview", read_on: 2026-12-20 }
+    to_confirm: ["privacy policy URL set in the OAuth client (required by the user data policy)"]
+
+disclosures: []                  # DIS-03: no data is shared with other parties
+
+ai_features:                     # AI-01: limited, because Bayanuk decides nothing about the person (Jana)
+  # AI-10: no user data is used for training. If that changes: a new purpose (DATA-08), only for
+  # users whose ai_training consent is active, masked data only, a DPIA update and a new privacy text.
+  - name: contract_analysis
+    risk_level: limited
+    automated_decision: false
+    human_review: true           # the user reads the result and decides
+    uses_sensitive_attributes: false
+    model: { vendor: Google, version: "config bayanuk.ai (gemini-3.8-flash)" }
+  - name: document_chat
+    risk_level: limited
+    automated_decision: false
+    human_review: true
+    uses_sensitive_attributes: false
+    model: { vendor: Google + Voyage AI, version: "gemini-3.8-flash, voyage-4" }
+
+dpia_required: true              # DOC-02: AI and transfers outside the Kingdom. Draft, waits for Jana
+dpia_ref: docs/compliance/dpia.md
+transfer_risk_ref: docs/compliance/transfer-risk.md
+model_card_ref: docs/compliance/model-card.md
+rights_requests_ref: docs/compliance/rights-requests.md
+security_ref: docs/compliance/security.md
+monitoring_ref: docs/compliance/monitoring.md
+security_measures: [tls, masking_before_ai, hashed_tokens, hmac_ip_hashes, owner_check_on_every_document, rate_limits, audit_log, deletion_log, emailed_code_before_account_deletion]

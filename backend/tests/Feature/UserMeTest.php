@@ -1,8 +1,12 @@
 <?php
 
+use App\Enums\AuditAction;
+use App\Enums\AuditDataType;
 use App\Enums\DeletionReason;
+use App\Models\AuditLog;
 use App\Models\Document;
 use App\Models\User;
+use App\Services\Privacy\AccountDeletionCodes;
 use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
@@ -93,6 +97,46 @@ it('rejects invalid locale and non-boolean keep_documents with validation_error 
         ->assertJsonStructure(['error' => ['details' => ['keep_documents']]]);
 });
 
+// COMPLIANCE: RGT-01 (correction), SEC-04 (logged, without the name itself)
+it('corrects the name, returns it and logs the change', function () {
+    $user = User::factory()->create(['name' => 'سارا', 'locale' => 'ar'])->fresh();
+    Sanctum::actingAs($user, ['*'], 'web');
+
+    $this->patchJson('/api/v1/me', ['name' => '  سارة العتيبي '])
+        ->assertOk()
+        ->assertExactJson(['id' => $user->id, 'name' => 'سارة العتيبي', 'locale' => 'ar', 'keep_documents' => false]);
+
+    expect($user->fresh()->name)->toBe('سارة العتيبي');
+
+    $log = AuditLog::query()->sole();
+    expect($log->action)->toBe(AuditAction::UPDATE)
+        ->and($log->data_type)->toBe(AuditDataType::ACCOUNT)
+        ->and($log->user_id)->toBe($user->id)
+        ->and(json_encode($log->getAttributes(), JSON_UNESCAPED_UNICODE))->not->toContain('سارة');
+});
+
+it('refuses an empty, too long or non-text name', function (mixed $name) {
+    $user = User::factory()->create(['name' => 'سارة']);
+    Sanctum::actingAs($user, ['*'], 'web');
+
+    $this->patchJson('/api/v1/me', ['name' => $name])
+        ->assertStatus(422)
+        ->assertJsonPath('error.code', 'validation_error')
+        ->assertJsonStructure(['error' => ['details' => ['name']]]);
+
+    expect($user->fresh()->name)->toBe('سارة')
+        ->and(AuditLog::query()->count())->toBe(0);
+})->with(['empty' => '', 'spaces' => '   ', 'null' => null, '121 letters' => str_repeat('س', 121), 'a list' => [['سارة']]]);
+
+it('accepts a name of 120 letters and keeps the name when it is not sent', function () {
+    $user = User::factory()->create();
+    Sanctum::actingAs($user, ['*'], 'web');
+    $name = str_repeat('س', 120);
+
+    $this->patchJson('/api/v1/me', ['name' => $name])->assertOk();
+    $this->patchJson('/api/v1/me', ['locale' => 'en'])->assertOk()->assertJsonPath('name', $name);
+});
+
 // ---------------------------------------------------------------------------------------------
 // POST /api/v1/auth/logout
 // ---------------------------------------------------------------------------------------------
@@ -148,7 +192,7 @@ it('removes storage files first, writes audit logs, and deletes database records
 
     Sanctum::actingAs($user, ['*'], 'web');
 
-    $response = $this->deleteJson('/api/v1/me');
+    $response = $this->deleteJson('/api/v1/me', ['code' => app(AccountDeletionCodes::class)->issue($user)]);
     $response->assertNoContent(); // 204
 
     // 1. Files are removed from storage
@@ -193,7 +237,7 @@ it('aborts deletion and keeps user account intact if storage deletion fails', fu
 
     Sanctum::actingAs($user, ['*'], 'web');
 
-    $response = $this->deleteJson('/api/v1/me');
+    $response = $this->deleteJson('/api/v1/me', ['code' => app(AccountDeletionCodes::class)->issue($user)]);
     $response->assertStatus(500)
         ->assertJsonPath('error.code', 'server_error');
 
@@ -221,7 +265,7 @@ it('deletes only target user documents and leaves other users untouched', functi
     ]);
 
     Sanctum::actingAs($userA, ['*'], 'web');
-    $this->deleteJson('/api/v1/me')->assertNoContent();
+    $this->deleteJson('/api/v1/me', ['code' => app(AccountDeletionCodes::class)->issue($userA)])->assertNoContent();
 
     $this->assertDatabaseMissing('users', ['id' => $userA->id]);
     $this->assertDatabaseMissing('documents', ['id' => $docA->id]);

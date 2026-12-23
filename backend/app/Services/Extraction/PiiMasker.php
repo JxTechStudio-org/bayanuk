@@ -31,7 +31,162 @@ class PiiMasker
         // 6. Mask Saudi Iqama numbers (10 digits starting with 2)
         $text = $this->maskIqamas($text);
 
+        // 7. Mask the names of people and home addresses. The employer (الطرف الأول, First Party)
+        //    is never masked: its name is a term of the analysis.
+        // COMPLIANCE: XFER-06 (identifiers removed before the text reaches Gemini and Voyage)
+        $text = $this->maskNames($text);
+
+        return $this->maskAddresses($text);
+    }
+
+    /**
+     * Labels and titles that are followed by the name of a person, never by the employer.
+     */
+    private const NAME_LABELS = '(?<!\p{L})(?:الطرف\s+الثاني|اسم\s+(?:الموظفة?|المرشحة?|المتعاقدة?)|الموظفة?|المرشحة?|الاسم'
+        .'|Second\s+Party|Employee(?:\'s)?\s+Name|Employee|Full\s+Name|Candidate(?:\'s)?\s+Name|Candidate|(?<![A-Za-z][ \t])Name)'
+        .'\s*[:：\/]\s*(?:(?:السيدة?|المكرمة?|الأستاذة?)\s*\/?\s*|(?:Mr|Mrs|Ms|Miss)\.?\s+)?';
+
+    private const NAME_TITLES = '(?:(?:السيدة?|المكرمة?|الأستاذة?)\s*\/\s*|(?:السيدة?|المكرمة?)\s+|\b(?:Mr|Mrs|Ms|Miss)\.?\s+)';
+
+    /**
+     * Words that end a name: what follows a name in a contract, and the labels of the parties.
+     */
+    private const NAME_STOP_WORDS = [
+        'سعودي', 'سعودية', 'سعودي.', 'الجنسية', 'الجنسيه', 'الجنسية:', 'رقم', 'هوية', 'الهوية', 'ويشار', 'ويُشار', 'المقيم', 'المقيمة',
+        'بموجب', 'وعنوانه', 'العنوان', 'جوال', 'الطرف', 'الموظف', 'الموظفة', 'صاحب', 'و',
+        'nationality', 'national', 'saudi', 'id', 'iqama', 'holder', 'residing', 'hereinafter', 'second', 'first', 'party',
+        'employee', 'employer', 'address', 'phone', 'email', 'and',
+        // Prepositions: "يعمل الموظف: في مقر الشركة" has no name after the label.
+        'في', 'على', 'من', 'لدى', 'إلى', 'الى', 'عن', 'مع', 'حتى', 'خلال', 'عند',
+    ];
+
+    /**
+     * Verbs that follow the employee's name in a contract: the name ends before them
+     * ("الموظف: سارة تعمل بدوام كامل"). Present tense, both genders. A list, not the ي/ت prefix:
+     * many names start with those letters (يوسف، يزيد، تركي، تهاني). English verbs are lower case
+     * and already end a name.
+     */
+    private const NAME_VERBS = [
+        'يعمل', 'تعمل', 'يلتزم', 'تلتزم', 'يستحق', 'تستحق', 'يتقاضى', 'تتقاضى', 'يباشر', 'تباشر',
+        'يتعهد', 'تتعهد', 'يقر', 'تقر', 'يوافق', 'توافق', 'يقوم', 'تقوم', 'يشغل', 'تشغل', 'يخضع', 'تخضع',
+        'يحصل', 'تحصل', 'يكون', 'تكون', 'يحق', 'يلتحق', 'تلتحق', 'يمنح', 'تمنح', 'يشار', 'تشار', 'يُشار', 'تُشار',
+    ];
+
+    /**
+     * A name with one of these words is an organization, never a person: it is never masked.
+     */
+    private const ORGANIZATION_WORDS = ['شركة', 'مؤسسة', 'company', 'co', 'corporation', 'llc', 'ltd', 'inc', 'est'];
+
+    /**
+     * Labels that name a person only when they are not in the employer's block.
+     */
+    private const GENERIC_NAME_LABEL = '/^(?:الاسم|Full\s+Name|Name)\s*[:：\/]/u';
+
+    // Party headings, with or without a colon, alone on a line or not: "الطرف الثاني",
+    // "بيانات الموظف", "Employee Details".
+    private const EMPLOYER_HEADING = '/الطرف\s+الأول|First\s+Party|بيانات\s+صاحب\s+العمل|صاحب\s+العمل\s*[:：]'
+        .'|Employer\s+Details|Employer\s*[:：]/u';
+
+    private const EMPLOYEE_HEADING = '/الطرف\s+الثاني|Second\s+Party|بيانات\s+(?:الموظفة?|المرشحة?)'
+        .'|(?:Employee|Candidate)\s+Details|(?:الموظفة?|المرشحة?|Employee|Candidate)\s*[:：]/u';
+
+    /**
+     * Mask the name that follows a label of the employee (الطرف الثاني:, Employee Name:) or a
+     * title (السيد/, Mr.). At most four words, stopping at punctuation or at a stop word.
+     */
+    private function maskNames(string $text): string
+    {
+        $word = '[\p{L}\p{M}\'’.-]+';
+        // A word followed by a colon is the next label ("الطرف الثاني:\nالاسم: ..."), not a name.
+        $notLabel = '(?![^\s:：]+[ \t]*[:：])';
+        $patterns = [
+            '/('.self::NAME_LABELS.')('.$notLabel.$word.'(?:[ \t]+'.$word.'){0,3})/u',
+            '/('.self::NAME_TITLES.')('.$notLabel.$word.'(?:[ \t]+'.$word.'){0,3})/u',
+        ];
+
+        foreach ($patterns as $pattern) {
+            $text = preg_replace_callback($pattern, function (array $captured) use ($text): string {
+                [$whole, $offset] = $captured[0];
+                $match = [$whole, $captured[1][0], $captured[2][0]];
+
+                // "الطرف الأول:\nالاسم: شركة الأمل": a plain name label in the employer's block.
+                if (preg_match(self::GENERIC_NAME_LABEL, $match[1]) === 1 && $this->inEmployerBlock(substr($text, 0, $offset))) {
+                    return $match[0];
+                }
+
+                $kept = [];
+
+                foreach (preg_split('/[ \t]+/u', $match[2]) ?: [] as $token) {
+                    // A Latin word in lower case is not part of a name ("Ahmed Ali shall ..."), and neither
+                    // is an Arabic word with an attached preposition (بالحضور، للعمل، كالمعتاد، لأداء).
+                    if (in_array(mb_strtolower(trim($token, '.')), self::NAME_STOP_WORDS, true)
+                        || $this->isVerb($token)
+                        || preg_match('/^[a-z]/', $token) === 1
+                        || preg_match('/^(?:[بك]ال|لل|[لب][أإ])/u', $token) === 1) {
+                        break;
+                    }
+
+                    $kept[] = $token;
+                }
+
+                $organization = array_filter($kept, fn (string $token): bool => in_array(mb_strtolower(trim($token, '.')), self::ORGANIZATION_WORDS, true));
+
+                if ($kept === [] || $organization !== []) {
+                    return $match[0];
+                }
+
+                $name = implode(' ', $kept);
+
+                return $match[1].'[NAME]'.mb_substr($match[2], mb_strlen($name));
+            }, $text, -1, $count, PREG_OFFSET_CAPTURE) ?? $text;
+        }
+
         return $text;
+    }
+
+    /**
+     * True for a verb that ends a name, also with و or ف before it (وتعمل، فيلتزم).
+     */
+    private function isVerb(string $token): bool
+    {
+        // A regex, not trim(): trim() works on bytes, and the bytes of ، are also in ت.
+        $word = preg_replace('/^[.,،]+|[.,،]+$/u', '', $token) ?? $token;
+
+        return in_array($word, self::NAME_VERBS, true)
+            || in_array(preg_replace('/^[وف]/u', '', $word), self::NAME_VERBS, true);
+    }
+
+    /**
+     * True when the last party heading before this point is the employer's (الطرف الأول, First Party).
+     */
+    private function inEmployerBlock(string $before): bool
+    {
+        $last = function (string $pattern) use ($before): int {
+            if (preg_match_all($pattern, $before, $matches, PREG_OFFSET_CAPTURE) < 1) {
+                return -1;
+            }
+
+            return (int) end($matches[0])[1];
+        };
+
+        $employer = $last(self::EMPLOYER_HEADING);
+
+        return $employer >= 0 && $employer > $last(self::EMPLOYEE_HEADING);
+    }
+
+    /**
+     * Mask a home or national address after its label, up to the end of the line or the next
+     * label, and post office boxes. Masked before the text leaves the server (XFER-06).
+     */
+    private function maskAddresses(string $text): string
+    {
+        $label = '(?<![A-Za-z][ \t])(?<!\p{L})(?:العنوان(?:\s+الوطني)?|عنوان\s+(?:السكن|الإقامة|الاقامة|الموظفة?|المراسلات)|مقر\s+السكن'
+            .'|(?:Home\s+|Residential\s+|National\s+)?Address)\s*[:：]\s*';
+        $end = '(?=[ \t]*(?:\R|$|[;؛]|\.(?:\s|$)|[،,][ \t]*[^\s،,:：.]+(?:[ \t]+[^\s،,:：.]+){0,2}[ \t]*[:：]))';
+
+        $text = preg_replace('/('.$label.')[^\r\n;؛]{1,150}?'.$end.'/u', '$1[ADDRESS]', $text) ?? $text;
+
+        return preg_replace('/(?:ص\s*\.?\s*ب|P\.?\s*O\.?\s*Box)\s*[:：]?\s*\d+/iu', '[ADDRESS]', $text) ?? $text;
     }
 
     /**

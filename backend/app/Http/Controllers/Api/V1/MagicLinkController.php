@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\LoginToken;
 use App\Models\User;
 use App\Services\Auth\GuestDocumentClaimer;
+use App\Services\Privacy\IpHasher;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -53,7 +54,7 @@ class MagicLinkController extends Controller
             'email' => $email,
             'token_hash' => hash('sha256', $rawToken),
             'expires_at' => now()->addMinutes(15),
-            'ip_hash' => hash_hmac('sha256', (string) $request->ip(), (string) config('app.key')),
+            'ip_hash' => IpHasher::hash((string) $request->ip()),
         ]);
 
         $verificationUrl = rtrim((string) config('app.frontend_url', 'http://localhost:5173'), '/').'/auth/verify?token='.$rawToken;

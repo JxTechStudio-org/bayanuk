@@ -10,6 +10,25 @@ All points are agreed by Danah and Jumana. The guest token, magic link, Google s
 
 Sections 13 and 14 were added later, for the result page and the chat. They are agreed by Danah and Jumana too.
 
+Section 15 was added for the compliance card (#194): consents and the copy of the user's data. It needs Jana's approval before the frontend builds on it.
+
+**Change on 2026-12-20 (compliance follow-up, RGT-03):** `DELETE /me` now needs a code sent to the user's email (`POST /me/deletion-code`). A `DELETE /me` without a code answers `422`. Three new error codes. See section 15, "Account deletion". Needs Jana's approval, and Bashayer updates the frontend and its mock.
+
+**Change on 2026-12-20 (DATA-05):** a document rejected with `not_employment_document` loses its file and content at once. Its status still answers (`rejected`, `not_employment_document`) for up to 24 hours, then `404`/`410` like any expired document. In `GET /documents` its `original_filename` is `""`. See section 6, "Rejected documents".
+
+**Change on 2026-12-20 (file URL):** `GET /documents/{id}/file` answers `404` `document_not_found` when the file no longer exists (a rejected document, or a file missing from storage), instead of a signed URL to a missing file. See section 9.
+
+**Change on 2026-12-22 (Jana's decisions, RET-03 and RGT-01):** for Bashayer.
+- `expires_at` of a document can be `null`: the user chose to keep their documents, so there is no expiry date to show. It affects `GET /documents` and `GET /documents/{id}`. See section 15, "Consents".
+- `PATCH /me` accepts `name`, and its response now has `name`. See section 15, "Profile".
+- `GET /me/export` has one more field, `account.last_active_at`.
+- The text shown next to the `keep_documents` choice must say what it now does (see section 15).
+
+**Change on 2026-12-23 (Jana's decisions, RET-03 and RET-01):** for Bashayer. No endpoint, status or error code changes.
+- Guest documents claimed at sign-in now have `expires_at` 30 days after the sign-in, not 24 hours after the upload. See section 5.
+- A user with kept documents gets one email 30 days before they are deleted for inactivity. Its button opens the frontend page `/sign-in`. See section 15, "Consents".
+- `GET /me/export` has one more field, `account.kept_documents_warned_at` (a date or `null`).
+
 ## Checklist
 
 Where each point of the Integration Contract card is covered.
@@ -30,6 +49,7 @@ Where each point of the Integration Contract card is covered.
 | 12 | Question limit | 8 |
 | 13 | Signed file URLs | 9 |
 | 14 | Frontend mock API | 12 |
+| 15 | Consents, data export and account deletion | 15 |
 
 ## 1. Base URL
 
@@ -115,6 +135,9 @@ Every error has the same shape (Technical Plan, section 7). The `code` is the sa
 | Sign-in link expired | 410 | `link_expired` | Section 10 |
 | Sign-in link already used | 410 | `link_used` | Section 10 |
 | Sign-in link token unknown or changed | 400 | `link_invalid` | Section 10 |
+| Account deletion code wrong, or none requested | 400 | `deletion_code_invalid` | Section 15 |
+| Account deletion code expired | 410 | `deletion_code_expired` | Section 15 |
+| Too many wrong account deletion codes | 429 | `deletion_code_attempts_exceeded` | Section 15. The user requests a new code |
 | Unexpected server error | 500 | `server_error` | `message` is general ("Internal server error") and never shows internal details. The frontend shows it with an option to try again |
 
 `validation_error` example. `details` uses Laravel's format: each field with its list of messages.
@@ -138,7 +161,7 @@ Agreed on the Integration Contract card (October 12). It replaces the Technical 
 1. **The backend generates the token.** Before the first upload, if no token is stored, the frontend calls the guest endpoint, which returns a random token once. The backend stores only its SHA-256 hash (Database Schema, `documents.guest_token_hash`).
 2. The frontend keeps the token in the browser (`localStorage`).
 3. The frontend sends the guest token in the `X-Guest-Token` HTTP request header on every **document and question request**, while the user is **not signed in**. The token is sent only in this header, never in the request body or the URL.
-4. After sign-in, the frontend sends the token once in the `X-Guest-Token` header, so the guest documents are claimed, then deletes it.
+4. After sign-in, the frontend sends the token once in the `X-Guest-Token` header, so the guest documents are claimed, then deletes it. A claimed document becomes a normal user document: `expires_at` is 30 days after the sign-in, or `null` with the `keep_documents` consent. One that already expired, or was rejected as `not_employment_document`, keeps its earlier expiry.
 5. If the backend answers `invalid_guest_token`, the frontend deletes the token and starts as a new guest (asks the guest endpoint for a new one).
 6. If the token is valid but the document is not the guest's, the backend answers `document_not_found` (404).
 
@@ -179,6 +202,16 @@ A duplicate is the same file (same `sha256`) from the same owner: the user, or t
 
 Guests: 2 uploads a day (per device and IP). Signed-in users: 10 a day (Technical Plan, section 6.5). Only a new, distinct document uses an upload. Returning an existing document or retrying a failed one does not.
 
+### Rejected documents
+
+A document rejected with `not_employment_document` is not kept (COMPLIANCE DATA-05): its file, pages and analysis are deleted as soon as it is rejected.
+
+- `GET /documents/{id}/status` still answers `rejected` with `not_employment_document`, so the frontend shows the reason as before.
+- `expires_at` becomes at most 24 hours from the rejection. After that the document is gone, like any expired one.
+- In `GET /documents`, its `original_filename` is an empty string `""`. The frontend shows a generic label (for example "Rejected document").
+- `GET /documents/{id}/file` answers `404` `document_not_found`, because the file no longer exists. The frontend does not offer to open a rejected document.
+- Uploading the same file again within those 24 hours returns the same rejected document, without a new analysis (duplicate rule above). After that it is analyzed again.
+
 ### Status
 
 `GET /api/v1/documents/{id}/status` answers:
@@ -189,7 +222,7 @@ Guests: 2 uploads a day (per device and IP). Signed-in users: 10 a day (Technica
 
 - The frontend asks every **2 seconds**.
 - It stops when the status is `ready`, `failed` or `rejected`, or when the answer is `404` (`document_not_found`) or `410` (`document_expired`). It does not retry after a `410`, and shows a translated message.
-- The backend decides when a document expires, from the retention policy (`expires_at`). This contract does not set a duration.
+- The backend decides when a document expires, from the retention policy (`expires_at`, or `null` when the user keeps their documents, section 15). This contract does not set a duration.
 
 ### What the user sees for each status
 
@@ -282,6 +315,8 @@ Built in the document viewer task.
 GET /api/v1/documents/{id}/file
 → 200 { "url": "...", "expires_at": "2026-11-20T10:05:00Z" }
 ```
+
+**Errors:** when the file no longer exists (a rejected document, whose file is deleted at once, or a file missing from storage), the backend answers `404` `document_not_found` instead of a URL to nothing. It is the same code as for a document that does not exist or is not the user's. The opening is not recorded in the audit log.
 
 ## 10. Magic link sign-in
 
@@ -475,6 +510,93 @@ When the answer is not in the document, `answer_found` is `false`, and the front
 
 - `question` is required, up to 500 characters.
 - `answer` is never empty. With `answer_found: false` it is a fixed text in the language of the question: not found, or, for a question that asks for a legal opinion, a suggestion to ask a specialist.
-- Personal identifiers in a question (ID, IBAN, phone, email) are masked, so the history can show `[PHONE]` in place of what the user typed.
+- Personal identifiers in a question (ID, IBAN, phone, email, the name of a person after a label or title, a home address) are masked, so the history can show `[PHONE]` or `[NAME]` in place of what the user typed. The employer's name is never masked.
 - When preparing the document for chat failed, the result still works, and `POST /chat` answers `409 chat_unavailable`. `GET /chat` still answers `200`.
 - A question that ends in an error is not counted.
+
+## 15. Profile, consents, data export and account deletion
+
+For signed-in users only. A guest gets `401 unauthorized`. COMPLIANCE.md rules CON-02, CON-03, CON-05, RGT-01, RGT-03 and RGT-04.
+
+### Profile
+
+The user corrects their name, and changes the language (COMPLIANCE RGT-01):
+
+```
+PATCH /api/v1/me
+{ "name": "سارة العتيبي" }
+→ 200 { "id": "0193...", "name": "سارة العتيبي", "locale": "ar", "keep_documents": false }
+```
+
+- Every field is optional: `name`, `locale` (`ar` or `en`) and `keep_documents`. Only the fields sent are changed.
+- `name` has 1 to 120 characters. Spaces around it are removed. An empty name, only spaces, `null` or more than 120 characters answers `422 validation_error`, with `details.name`.
+- `name` in the response, and in `GET /me`, is `null` for a user who signed in by email and never gave one.
+
+### Consents
+
+Two optional choices, each given and withdrawn on its own. Neither is given by default, and the frontend never shows one already ticked.
+
+| `purpose` | Meaning |
+| --- | --- |
+| `ai_training` | The user's documents may be used to improve the AI. Not used in the MVP. |
+| `keep_documents` | The user's documents are kept until the user deletes them, or until a year passes without opening the account (with a warning email 30 days before). |
+
+```
+GET /api/v1/me/consents
+→ 200 {
+    "consents": [
+      { "purpose": "ai_training", "granted": false, "text_version": null, "granted_at": null, "withdrawn_at": null },
+      { "purpose": "keep_documents", "granted": true, "text_version": "1.0", "granted_at": "2026-12-15T09:00:00+00:00", "withdrawn_at": null }
+    ]
+  }
+
+PUT /api/v1/me/consents/{purpose}
+{ "granted": true }
+→ 200 { "purpose": "keep_documents", "granted": true, "text_version": "1.0", "granted_at": "...", "withdrawn_at": null }
+```
+
+- `granted: false` withdraws the consent at once, with the same call that gave it.
+- `text_version` is the version of the consent text the user saw (`BAYANUK_CONSENT_TEXT_VERSION`). The frontend shows that text next to each choice.
+- Giving a consent that is already given changes nothing.
+- An unknown `purpose` answers `404`. A missing or non-boolean `granted` answers `422 validation_error`.
+- `PATCH /me` with `keep_documents` still works, and records the same consent.
+- Giving `keep_documents` removes the expiry of the user's documents, and of the ones uploaded later: `expires_at` is `null`. A document that already expired does not come back.
+- Withdrawing it deletes nothing at once: `expires_at` becomes 30 days after the withdrawal. The frontend reads the documents again after either change.
+- After a year without a visit, the kept documents are deleted and answer `404 document_not_found`. The account stays. The user gets one email 30 days before, with the date and a link to `/sign-in`. Any visit cancels the deletion, and nothing is deleted if the email could not be sent.
+
+### Data export
+
+```
+GET /api/v1/me/export
+→ 200 application/json, Content-Disposition: attachment; filename="bayanuk-data-2026-12-15.json"
+```
+
+One JSON file with `account`, `consents`, `documents` (with their pages, analyses, terms, findings, feedback and chat), `usage` and `requests`. The files themselves are downloaded from `GET /documents/{id}/file`. Each export is recorded as a request.
+
+### Account deletion
+
+Deleting an account needs a one-time code sent to the account's email, so only its owner can do it (COMPLIANCE RGT-03). Two steps:
+
+```
+POST /api/v1/me/deletion-code
+→ 200 { "message": "A confirmation code was sent to your email.", "expires_at": "2026-12-20T10:10:00+00:00" }
+
+DELETE /api/v1/me
+{ "code": "483920" }
+→ 204
+```
+
+- The code has 6 digits and is valid for 10 minutes, once. A new request replaces the previous code.
+- Up to 3 codes per 15 minutes for one user, then `429 too_many_requests`.
+- After 5 wrong codes the code stops working, even the right one: `429 deletion_code_attempts_exceeded`. The frontend offers to send a new code.
+
+| Case | Status | Code |
+| --- | --- | --- |
+| `code` missing or not 6 characters | 422 | `validation_error` |
+| Wrong code, or no code was requested | 400 | `deletion_code_invalid` |
+| Code expired | 410 | `deletion_code_expired` |
+| 5 wrong codes | 429 | `deletion_code_attempts_exceeded` |
+| Too many code requests | 429 | `too_many_requests` |
+| The email could not be sent | 500 | `server_error` |
+
+On `204` the account, its documents and files are deleted and the session ends. The frontend clears its state and goes to the home page.

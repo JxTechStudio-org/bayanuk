@@ -18,6 +18,9 @@ return [
     'link_expired' => 'This sign-in link has expired. Please request a new one.',
     'link_used' => 'This sign-in link was already used. Please request a new one.',
     'link_invalid' => 'This sign-in link is not valid. Please request a new one.',
+    'deletion_code_invalid' => 'The confirmation code is not correct. Please check it or request a new one.',
+    'deletion_code_expired' => 'The confirmation code has expired. Please request a new one.',
+    'deletion_code_attempts_exceeded' => 'Too many wrong codes. Please request a new one.',
     'method_not_allowed' => 'This request method is not allowed.',
     'server_error' => 'Internal server error.',
 
@@ -25,4 +28,7 @@ return [
     'magic_link_sent' => 'Magic link sent successfully.',
     'signed_in' => 'Successfully authenticated.',
     'signed_out' => 'Successfully logged out.',
+    'deletion_code_subject' => 'Your Bayanuk account deletion code',
+    'deletion_code_sent' => 'A confirmation code was sent to your email.',
+    'kept_documents_warning_subject' => 'Your kept documents in Bayanuk will be deleted in :days days',
 ];

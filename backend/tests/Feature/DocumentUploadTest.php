@@ -3,6 +3,7 @@
 use App\Jobs\Pipeline\ExtractText;
 use App\Jobs\Pipeline\ScanFile;
 use App\Models\Document;
+use App\Models\UsageEvent;
 use App\Services\Security\VirusScanner;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -324,4 +325,20 @@ it('allows safe file to pass ClamAV scan and continue processing', function () {
     });
 
     Storage::disk('s3')->assertExists($storageKey);
+});
+
+// COMPLIANCE: RET-06. An unkeyed SHA-256 of an IP can be reversed by trying every address, so the
+// upload stores an HMAC with the secret app key, like the consents and the sign-in links.
+it('stores the uploader IP as an HMAC with the app key, never as plain SHA-256', function () {
+    Queue::fake();
+
+    $this->withHeader('X-Guest-Token', validGuestToken())
+        ->withServerVariables(['REMOTE_ADDR' => '203.0.113.7'])
+        ->postJson('/api/v1/documents', ['file' => UploadedFile::fake()->createWithContent('contract.pdf', createMinimalPdfContent())])
+        ->assertStatus(202);
+
+    $ipHash = UsageEvent::query()->where('event', 'upload')->sole()->ip_hash;
+
+    expect($ipHash)->toBe(hash_hmac('sha256', '203.0.113.7', (string) config('app.key')))
+        ->and($ipHash)->not->toBe(hash('sha256', '203.0.113.7'));
 });
