@@ -436,7 +436,7 @@
         },
         "retention": {
           "title": "How long information is kept",
-          "body": "Guest documents are scheduled for automatic deletion after 24 hours, and documents belonging to signed-in users after 30 days. Signed-in users may choose to keep their documents."
+          "body": "Guest documents are scheduled for automatic deletion after 24 hours, and documents belonging to signed-in users after 30 days. When a guest signs in, their documents move to the account and are deleted 30 days after the sign-in. Signed-in users may choose to keep their documents, which then stay until they delete them, or until 365 days pass without opening the account. We send a warning email 30 days before that deletion."
         }
       },
       "link": "Read the Privacy Policy"

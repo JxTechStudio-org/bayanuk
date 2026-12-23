@@ -100,6 +100,7 @@ it('refuses an unknown purpose, a missing value and a guest', function () {
 
 it('exports the user data as a JSON file and logs the request', function () {
     $user = privacyUser(['name' => 'سارة', 'email' => 'sara@example.com']);
+    $user->forceFill(['kept_documents_warned_at' => '2026-12-01 06:00:00'])->save();
     $other = User::factory()->create(['terms_version' => '1.0', 'terms_accepted_at' => now()]);
 
     $document = Document::factory()->create(['user_id' => $user->id, 'original_filename' => 'عقد عمل.pdf']);
@@ -116,6 +117,7 @@ it('exports the user data as a JSON file and logs the request', function () {
         ->assertHeader('Cache-Control', 'no-store, private')
         ->assertJsonPath('account.email', 'sara@example.com')
         ->assertJsonPath('account.name', 'سارة')
+        ->assertJsonPath('account.kept_documents_warned_at', '2026-12-01T06:00:00+00:00')
         ->assertJsonCount(1, 'documents')
         ->assertJsonPath('documents.0.original_filename', 'عقد عمل.pdf')
         ->assertJsonPath('documents.0.pages.0.text', 'الطرف الأول: شركة الأمل')

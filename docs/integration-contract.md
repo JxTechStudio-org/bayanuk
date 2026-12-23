@@ -24,6 +24,11 @@ Section 15 was added for the compliance card (#194): consents and the copy of th
 - `GET /me/export` has one more field, `account.last_active_at`.
 - The text shown next to the `keep_documents` choice must say what it now does (see section 15).
 
+**Change on 2026-12-23 (Jana's decisions, RET-03 and RET-01):** for Bashayer. No endpoint, status or error code changes.
+- Guest documents claimed at sign-in now have `expires_at` 30 days after the sign-in, not 24 hours after the upload. See section 5.
+- A user with kept documents gets one email 30 days before they are deleted for inactivity. Its button opens the frontend page `/sign-in`. See section 15, "Consents".
+- `GET /me/export` has one more field, `account.kept_documents_warned_at` (a date or `null`).
+
 ## Checklist
 
 Where each point of the Integration Contract card is covered.
@@ -156,7 +161,7 @@ Agreed on the Integration Contract card (October 12). It replaces the Technical 
 1. **The backend generates the token.** Before the first upload, if no token is stored, the frontend calls the guest endpoint, which returns a random token once. The backend stores only its SHA-256 hash (Database Schema, `documents.guest_token_hash`).
 2. The frontend keeps the token in the browser (`localStorage`).
 3. The frontend sends the guest token in the `X-Guest-Token` HTTP request header on every **document and question request**, while the user is **not signed in**. The token is sent only in this header, never in the request body or the URL.
-4. After sign-in, the frontend sends the token once in the `X-Guest-Token` header, so the guest documents are claimed, then deletes it.
+4. After sign-in, the frontend sends the token once in the `X-Guest-Token` header, so the guest documents are claimed, then deletes it. A claimed document becomes a normal user document: `expires_at` is 30 days after the sign-in, or `null` with the `keep_documents` consent. One that already expired, or was rejected as `not_employment_document`, keeps its earlier expiry.
 5. If the backend answers `invalid_guest_token`, the frontend deletes the token and starts as a new guest (asks the guest endpoint for a new one).
 6. If the token is valid but the document is not the guest's, the backend answers `document_not_found` (404).
 
@@ -534,7 +539,7 @@ Two optional choices, each given and withdrawn on its own. Neither is given by d
 | `purpose` | Meaning |
 | --- | --- |
 | `ai_training` | The user's documents may be used to improve the AI. Not used in the MVP. |
-| `keep_documents` | The user's documents are kept until the user deletes them, or until a year passes without opening the account. |
+| `keep_documents` | The user's documents are kept until the user deletes them, or until a year passes without opening the account (with a warning email 30 days before). |
 
 ```
 GET /api/v1/me/consents
@@ -557,7 +562,7 @@ PUT /api/v1/me/consents/{purpose}
 - `PATCH /me` with `keep_documents` still works, and records the same consent.
 - Giving `keep_documents` removes the expiry of the user's documents, and of the ones uploaded later: `expires_at` is `null`. A document that already expired does not come back.
 - Withdrawing it deletes nothing at once: `expires_at` becomes 30 days after the withdrawal. The frontend reads the documents again after either change.
-- After a year without a visit, the kept documents are deleted and answer `404 document_not_found`. The account stays.
+- After a year without a visit, the kept documents are deleted and answer `404 document_not_found`. The account stays. The user gets one email 30 days before, with the date and a link to `/sign-in`. Any visit cancels the deletion, and nothing is deleted if the email could not be sent.
 
 ### Data export
 

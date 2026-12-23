@@ -45,6 +45,7 @@ class UserDataExporter
                 'email_verified_at' => $this->date($user->email_verified_at),
                 'created_at' => $this->date($user->created_at),
                 'last_active_at' => $this->date($user->last_active_at),
+                'kept_documents_warned_at' => $this->date($user->kept_documents_warned_at),
             ],
             'consents' => $user->consents()->orderBy('granted_at')->get()->map(fn (Consent $consent): array => [
                 'purpose' => $consent->purpose->value,

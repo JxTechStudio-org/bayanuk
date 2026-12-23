@@ -169,6 +169,8 @@ The rules come from `COMPLIANCE.md` (card #194). The record of what personal dat
 - Signed-in users give and withdraw the optional consents (`ai_training`, `keep_documents`) with `PUT /api/v1/me/consents/{purpose}`. Each one is a row in `consents`, with the text version from `BAYANUK_CONSENT_TEXT_VERSION`.
 - `GET /api/v1/me/export` returns a copy of the user's data in JSON. Exports, account deletions and consent withdrawals are logged in `data_subject_requests`.
 - With the `keep_documents` consent, the user's documents have no `expires_at` (RET-03, `DocumentRetention`). Withdrawing it gives them the usual 30 days from that moment. `users.last_active_at` holds the last visit (`RecordUserActivity`, at most one write a day).
+- `documents:warn-inactive` (every day at 09:00 Riyadh time) emails a user once, in their language (`users.locale`), 30 days before their kept documents are deleted, and saves `users.kept_documents_warned_at` (RET-03). `documents:purge-inactive` deletes nothing until 30 days after that email. A visit makes the email void. If Resend fails, only the user id and the exception class are logged, the documents stay, and the next day tries again.
+- Guest documents claimed at sign-in get 30 days from the sign-in, or no expiry with the `keep_documents` consent (RET-01, `GuestDocumentClaimer`).
 - Rights requests received by email are recorded with `requests:record`, checked with `requests:verify`, closed with `requests:close` and listed with their deadlines by `requests:open` (RGT-02). The steps are in `docs/compliance/rights-requests.md`.
 - `DELETE /api/v1/me` needs the 6-digit code that `POST /api/v1/me/deletion-code` emails (RGT-03). Only an HMAC of the code is stored. It lasts 10 minutes and stops working after 5 wrong tries (`BAYANUK_DELETION_CODE_*`).
 - Every deletion writes a row in `deletion_logs`: the category of data, when, how (`hard_delete` or `unlink`) and why, never the content (RET-05). Deleting an account is logged too, and its usage rows keep no `user_id`.
@@ -185,6 +187,7 @@ The rules come from `COMPLIANCE.md` (card #194). The record of what personal dat
 | Guest documents | 24 hours | `BAYANUK_GUEST_RETENTION_HOURS` |
 | Signed-in user documents | 30 days | `BAYANUK_USER_RETENTION_DAYS` |
 | Documents kept with the `keep_documents` consent | Until the user deletes them, or 365 days without a visit | `BAYANUK_KEPT_DOCUMENTS_INACTIVE_DAYS` |
+| Warning email before that deletion | Sent 30 days before | `BAYANUK_KEPT_DOCUMENTS_WARNING_DAYS` |
 | Sign-in links and account deletion codes | 1 day after they expire | `BAYANUK_LOGIN_TOKEN_RETENTION_DAYS` |
 | `usage_events` | 1 year | `BAYANUK_USAGE_EVENT_RETENTION_DAYS` |
 | `deletion_logs` | 5 years | `BAYANUK_DELETION_LOG_RETENTION_YEARS` |

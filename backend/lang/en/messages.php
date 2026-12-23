@@ -30,4 +30,5 @@ return [
     'signed_out' => 'Successfully logged out.',
     'deletion_code_subject' => 'Your Bayanuk account deletion code',
     'deletion_code_sent' => 'A confirmation code was sent to your email.',
+    'kept_documents_warning_subject' => 'Your kept documents in Bayanuk will be deleted in :days days',
 ];
