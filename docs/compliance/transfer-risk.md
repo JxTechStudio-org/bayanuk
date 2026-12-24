@@ -12,7 +12,7 @@ Whether the vendors' EU standard contractual clauses meet SDAIA's SCC route is *
 
 | Vendor | What it receives | Where | Kept | Trains on it | Main risk | Mitigation | Residual risk |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Hostinger (VPS) | Everything we store | Lithuania (our choice) | 30 days after the service ends; backups not stated | Not stated for VPS data; DPA: no use beyond the service | Host staff or a breach reach the whole database | EU country, processor DPA with SCCs, masking before storage, hashed tokens | Medium: encryption at rest of disks and backups is to_confirm |
+| Hostinger (VPS) | Everything we store | Lithuania (our choice) | 30 days after the service ends. Our database backups: the last 7 nightly copies (RET-04, Jana 2026-12-24). Hostinger's own backups: not stated | Not stated for VPS data; DPA: no use beyond the service | Host staff or a breach reach the whole database | EU country, processor DPA with SCCs, masking before storage, hashed tokens | Medium, to_confirm by Jana: the server disk, file storage and backups are not encrypted yet (known gap, SEC-02, Jana 2026-12-24) |
 | Gemini API | Masked page text, masked questions | Not stated; logs "in any country" where Google has facilities | Free: not stated. Paid: abuse logs for a limited time; AI Studio logs up to 55 days | **Free: yes, humans may read it.** Paid: no | Training and human review on the free tier, whose terms say "Do not submit sensitive, confidential, or personal information to the Unpaid Services"; unmasked text if masking misses a name | Free tier only for made-up contracts: no real data, even masked. Paid tier is a mandatory pre-launch condition (Jana). Masking (XFER-06), vision fallback off for good, logs off on the paid project (to_confirm) | Low after the paid tier; **high today**, so only made-up contracts until then |
 | Voyage AI (part of MongoDB) | Masked chunks, masked questions | Not stated; "may" be the US | Discarded at once after opt-out | **Yes by default**; opt-out needs a payment method on file (FAQ, terms section 22) | Training on what we send before the opt-out; an Atlas key follows other settings | Key from dash.voyageai.com (the code calls api.voyageai.com), card and opt-out before launch (Jana); ask Voyage to delete earlier inputs | Low after the opt-out; key source to_confirm |
 | Resend | Email address, sign-in link, deletion code, warning before kept documents are deleted (date only) | US | Email and log data 30 days (Free, Pro, Scale); deleted within 90 days after the account ends | Not stated | The sign-in link and deletion code stay in Resend emails and logs for 30 days | Links last 15 minutes and codes 10, both single use, so they are useless long before the 30 days | Low |
@@ -20,7 +20,8 @@ Whether the vendors' EU standard contractual clauses meet SDAIA's SCC route is *
 
 ## Open points (to_confirm)
 
-- Encryption at rest of the Hostinger VPS disks and backups, and backup retention.
+- How and when the known encryption gap (SEC-02) is closed, and whether it changes the residual risk of Hostinger.
+- Whether the uploaded files (RustFS) are backed up, and whether Hostinger keeps its own copies of the VPS.
 - Processing country of Gemini and Voyage AI, and the countries of their sub-processors.
 - Which key `VOYAGE_API_KEY` holds (dash.voyageai.com or MongoDB Atlas), because the training settings differ.
 - Which Resend plan the company account is on.

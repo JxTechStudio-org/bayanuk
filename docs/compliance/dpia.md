@@ -34,7 +34,11 @@ Users in the Kingdom. Data is hosted in Lithuania and processed by vendors in ot
 
 ## 6. Safeguards still open
 
-Paid Gemini tier, Voyage opt-out, DPAs accepted, DGP registration, backup review, encryption at rest: all to_confirm or before launch (`data-map.yaml`, `pre_launch_conditions`).
+Paid Gemini tier, Voyage opt-out, DPAs accepted, DGP registration: all to_confirm or before launch (`data-map.yaml`, `pre_launch_conditions`).
+
+**Known gap (SEC-02):** the server disk, the file storage and the backups are not encrypted yet (Jana, 2026-12-24). How and when this is closed, and whether it changes the likelihoods in section 5: to_confirm.
+
+**Backups (RET-04):** the database is backed up every night and the last 7 copies are kept, so deleted data disappears from the backups after about a week (Jana, 2026-12-24). Backups of the uploaded files: to_confirm.
 
 ## 7. Decision
 

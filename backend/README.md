@@ -197,7 +197,7 @@ The rules come from `COMPLIANCE.md` (card #194). The record of what personal dat
 | `audit_logs` | 365 days | `BAYANUK_AUDIT_LOG_RETENTION_DAYS` |
 | Rejected document (`not_employment_document`) | Content deleted at once; status row up to 24 hours | `BAYANUK_GUEST_RETENTION_HOURS` |
 
-Feedback, consents and everything made from a document are deleted with the document or the account. Server backups are not covered here (to_confirm in `docs/compliance/data-map.yaml`). Change a period in the same PR as `data-map.yaml`.
+Feedback, consents and everything made from a document are deleted with the document or the account. The database is backed up every night and the last 7 copies are kept, so deleted data disappears from the backups after about a week (RET-04, Jana 2026-12-24). Backups of the uploaded files: to_confirm in `docs/compliance/data-map.yaml`. Change a period in the same PR as `data-map.yaml`.
 
 The other compliance drafts are in `docs/compliance/`: `transfer-risk.md`, `dpia.md`, `model-card.md`, `security.md` and `monitoring.md`. How to answer a rights request is in `rights-requests.md`.
 

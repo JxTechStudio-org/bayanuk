@@ -1,6 +1,6 @@
 # Security notes (SEC-02, AI-08)
 
-> **Draft. Needs Jana's approval.** Only what the code and the repository settings show. Everything about the server itself is to_confirm.
+> **Draft. Needs Jana's approval.** Only what the code and the repository settings show. What is known about the server comes from Jana, with the date; the rest is to_confirm.
 
 ## SEC-02: what is encrypted
 
@@ -15,25 +15,27 @@
 
 ### At rest
 
+> **Known gap (SEC-02).** The server disk, the file storage and the backups are **not encrypted yet** (Jana, 2026-12-24). How and when this is closed: to_confirm.
+
 | Data | State | Source |
 | --- | --- | --- |
 | Sign-in link tokens, guest tokens | Only a SHA-256 hash is stored (random 64-character values) | `MagicLinkController`, `DocumentController` (`documents.guest_token_hash`) |
 | Account deletion codes | HMAC with the app key | `AccountDeletionCodes` |
 | IP addresses (consents, sign-in links, uploads) | HMAC with the app key (RET-06) | `IpHasher` |
 | Personal identifiers in document text | Masked before storage (not encryption) | `PiiMasker` |
-| PostgreSQL database files | **Not encrypted by the app.** Disk encryption on the VPS: to_confirm | — |
-| RustFS files (uploaded PDFs) | **No server-side encryption set in the app.** Private bucket, signed URLs of 5 minutes | `config/filesystems.php`, `DocumentController::file` |
+| PostgreSQL database files | **Not encrypted (known gap).** Neither by the app nor by the server disk | Jana, 2026-12-24 |
+| RustFS files (uploaded PDFs) | **Not encrypted (known gap).** Private bucket, signed URLs of 5 minutes | Jana, 2026-12-24; `config/filesystems.php`, `DocumentController::file` |
 | Sessions | `SESSION_ENCRYPT=false` in `.env.example`; production value to_confirm | `config/session.php` |
-| Backups | to_confirm (Jana reviews them on the server) | — |
+| Database backups (every night, the last 7 copies kept, RET-04) | **Not encrypted (known gap)** | Jana, 2026-12-24 |
+| Backups of the RustFS files | Whether there are any: to_confirm | — |
 
 **Secrets** stay out of the repository: `backend/.env` is local, production secrets are on the server and in Jenkins.
 
-### Proposed next steps (to_confirm with Jana)
+### Still open (to_confirm with Jana)
 
-1. Confirm disk encryption on the Hostinger VPS, or encrypt the PostgreSQL and RustFS volumes.
-2. Turn on RustFS server-side encryption for the `bayanuk` bucket.
-3. Encrypt backups and test a restore (SEC-07).
-4. Set `SESSION_ENCRYPT=true` and `SESSION_SECURE_COOKIE=true` in production.
+1. How and when the known gap above is closed.
+2. Whether a restore from the backups has been tested (SEC-07).
+3. Whether `SESSION_ENCRYPT=true` and `SESSION_SECURE_COOKIE=true` are set in production.
 
 ## AI-08: harmful content and prompt injection
 
