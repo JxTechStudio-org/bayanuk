@@ -4,7 +4,7 @@
 
 project: bayanuk
 version: 1
-last_updated: 2026-12-22
+last_updated: 2026-12-24
 role: controller                 # ROLE-01: JX Tech Studio decides the purpose and means
 controller:
   name: JX Tech Studio
@@ -25,7 +25,20 @@ pre_launch_conditions:
   - "Accept the DPA of each vendor from the company account (XFER-03 route b, XFER-07)"
   - "Register on the National Data Governance Platform (needs a commercial register first)"
   - "Clean the database of the test documents stored before name masking existed (they are test data only)"
-  - "Review the server backups (RET-04): to_confirm, Jana checks them on the server"
+
+# Server backups (RET-04). Source: Jana, 2026-12-24. Applies to every PostgreSQL dataset below.
+backups:
+  database: { frequency: "every night", copies_kept: 7 }
+  deleted_data: "Data deleted from the database disappears from the backups after about a week"
+  files: to_confirm              # whether the uploaded files (RustFS) are backed up: the answer covers the database only
+  encrypted: false               # see known_gaps
+
+# Known and still open.
+known_gaps:
+  - rule: SEC-02
+    gap: "The server disk, the file storage (RustFS) and the backups are not encrypted yet"
+    source: "Jana, 2026-12-24"
+    plan: to_confirm             # no decision yet on how or when
 
 datasets:
   - name: users
@@ -51,7 +64,7 @@ datasets:
       warning: "RET-03 (Jana, 2026-12-23): one email in the user's language (users.locale) with the deletion date after 335 days without a visit (documents:warn-inactive, every day at 09:00 Riyadh), 30 days before the deletion (BAYANUK_KEPT_DOCUMENTS_WARNING_DAYS). A visit cancels it and the year starts again. Nothing is deleted before 30 days have passed since the email: if it cannot be sent, the documents stay and the next day tries again"
       since: "For accounts opened before 2026-12-22 the year starts when the migration runs: no earlier visit was recorded"
     retention: "account lifetime"
-    deletion: "hard delete on DELETE /me, only with the emailed code (RGT-03); logged in deletion_logs as category account. Backups: to_confirm (Jana reviews them on the server)"
+    deletion: "hard delete on DELETE /me, only with the emailed code (RGT-03); logged in deletion_logs as category account. Database backups: gone after about a week (RET-04, Jana 2026-12-24, see backups)"
 
   - name: consents
     classification: restricted
@@ -109,7 +122,7 @@ datasets:
       - { name: guest_token_hash, purpose: guest_access, legal_basis: contract, sensitive: false, required: false }
       - { name: sha256, purpose: duplicate_check, legal_basis: contract, sensitive: false, required: true }
     retention: "24 hours for guests, 30 days for users, or until the user deletes them or 365 days without a visit (after a warning email 30 days before, RET-03) with the keep_documents consent. A guest document moved to an account at sign-in gets 30 days from the sign-in, or no expiry with the consent (RET-01, Jana 2026-12-23) (config/bayanuk.php retention). The test documents stored before name masking are removed before launch (Jana)"
-    deletion: "hourly documents:purge-expired, daily documents:purge-inactive, DELETE /documents/{id}, DELETE /me; storage object first, then rows (DocumentEraser); logged in deletion_logs. A document rejected as not_employment_document (DATA-05, Jana 2026-12-20): file, pages, chunks, analyses and chat deleted at once, original_filename blanked, only the status row kept for at most 24 hours; logged as document_content / document_rejected"
+    deletion: "hourly documents:purge-expired, daily documents:purge-inactive, DELETE /documents/{id}, DELETE /me; storage object first, then rows (DocumentEraser); logged in deletion_logs. A document rejected as not_employment_document (DATA-05, Jana 2026-12-20): file, pages, chunks, analyses and chat deleted at once, original_filename blanked, only the status row kept for at most 24 hours; logged as document_content / document_rejected. Database backups: gone after about a week (RET-04, Jana 2026-12-24); backups of the files: to_confirm (see backups)"
 
   - name: document_pages, document_chunks
     classification: restricted
@@ -212,7 +225,7 @@ vendors:                         # VEN-01, VEN-05, XFER-01. Official pages read 
     receives: ["all stored data"]
     country: LT                  # Vilnius, chosen by us (Jana). Hostinger lists Lithuania among VPS locations
     transfer_basis: dpa          # https://www.hostinger.com/legal/dpa (incorporated in the terms; EU SCC modules 2/3)
-    retains_data: "deleted 30 days after the service ends (DPA section 11); backup retention not stated"
+    retains_data: "deleted 30 days after the service ends (DPA section 11); retention of Hostinger's own backups not stated"
     trains_on_data: "not stated for VPS data; DPA 2.2: no use except to provide the service"
     zero_retention: not_applicable
     dpa_signed: false            # accepted with the terms when the account was opened: to_confirm
@@ -222,7 +235,7 @@ vendors:                         # VEN-01, VEN-05, XFER-01. Official pages read 
       - { url: "https://www.hostinger.com/legal/privacy-policy", read_on: 2026-12-20 }
       - { url: "https://www.hostinger.com/legal/universal-terms-of-service-agreement", read_on: 2026-12-20 }
       - { url: "https://www.hostinger.com/vps-hosting", read_on: 2026-12-20 }
-    to_confirm: ["encryption at rest of VPS disks and backups", "backup retention", "Vilnius on the order page"]
+    to_confirm: ["whether Hostinger keeps its own copies of the VPS, and for how long", "Vilnius on the order page"]   # our own backups and encryption: see backups and known_gaps
   - name: Google Gemini API
     service: llm_api
     receives: ["masked page text", "masked chat questions"]
